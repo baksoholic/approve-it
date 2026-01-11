@@ -21,5 +21,54 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Vite::prefetch(concurrency: 3);
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('settings')) {
+            $settings = \App\Models\Setting::all()->pluck('value', 'key');
+
+            if (isset($settings['google_client_id'])) {
+                config(['filesystems.disks.google.clientId' => $settings['google_client_id']]);
+            }
+            if (isset($settings['google_client_secret'])) {
+                config(['filesystems.disks.google.clientSecret' => $settings['google_client_secret']]);
+            }
+            if (isset($settings['google_refresh_token'])) {
+                config(['filesystems.disks.google.refreshToken' => $settings['google_refresh_token']]);
+            }
+            if (isset($settings['google_folder_id'])) {
+                config(['filesystems.disks.google.folderId' => $settings['google_folder_id']]);
+            }
+        }
+
+        try {
+            \Illuminate\Support\Facades\Storage::extend('google', function ($app, $config) {
+                $options = [];
+
+                if (!empty($config['teamDriveId'] ?? null)) {
+                    $options['teamDriveId'] = $config['teamDriveId'];
+                }
+
+                $client = new \Google\Client();
+                $client->setClientId($config['clientId']);
+                $client->setClientSecret($config['clientSecret']);
+                $client->refreshToken($config['refreshToken']);
+
+                $service = new \Google\Service\Drive($client);
+
+                $rootPrefix = null; // Let adapter decide root based on options
+                if (!empty($config['folderId'])) {
+                    $options['sharedFolderId'] = $config['folderId'];
+                }
+
+                $adapter = new \Masbug\Flysystem\GoogleDriveAdapter($service, $rootPrefix, $options);
+                $driver = new \League\Flysystem\Filesystem($adapter);
+
+                return new \Illuminate\Filesystem\FilesystemAdapter($driver, $adapter, $config);
+            });
+        } catch (\Exception $e) {
+            // Check if class exists to avoid crash if deps missing during build
+            if (class_exists(\Masbug\Flysystem\GoogleDriveAdapter::class)) {
+                // throw $e; 
+            }
+        }
     }
 }
