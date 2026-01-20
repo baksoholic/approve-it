@@ -1,6 +1,6 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, useForm } from '@inertiajs/react';
-import { FormEventHandler, useState } from 'react';
+import { FormEventHandler } from 'react';
 import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import PrimaryButton from '@/Components/PrimaryButton';
@@ -12,47 +12,18 @@ interface Role {
     key: string;
 }
 
-interface Unit {
-    id: number;
-    name: string;
-}
-
-interface Department {
-    id: number;
-    name: string;
-}
-
-export default function Create({ roles, units, departments }: { roles: Role[], units: Unit[], departments: Department[] }) {
+export default function Create({ roles }: { roles: Role[] }) {
     const { data, setData, post, processing, errors } = useForm({
         name: '',
         email: '',
         password: '',
         password_confirmation: '',
         role_id: '',
-        unit_id: '',
-        department_id: '',
     });
-
-    const [selectedRoleKey, setSelectedRoleKey] = useState<string>('');
-
-    const handleRoleChange = (roleId: string) => {
-        setData('role_id', roleId);
-        const role = roles.find(r => r.id.toString() === roleId);
-        setSelectedRoleKey(role?.key || '');
-
-        // Reset irrelevant fields based on role
-        if (role?.key === 'kabid') {
-            setData((data) => ({ ...data, role_id: roleId, unit_id: '' }));
-        } else if (role?.key === 'kanit' || role?.key === 'guru') {
-            setData((data) => ({ ...data, role_id: roleId, department_id: '' }));
-        } else {
-            setData((data) => ({ ...data, role_id: roleId }));
-        }
-    };
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-        post(route('users.store'));
+        post(route('admin.users.store'));
     };
 
     return (
@@ -131,7 +102,7 @@ export default function Create({ roles, units, departments }: { roles: Role[], u
                                     id="role_id"
                                     className="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
                                     value={data.role_id}
-                                    onChange={(e) => handleRoleChange(e.target.value)}
+                                    onChange={(e) => setData('role_id', e.target.value)}
                                     required
                                 >
                                     <option value="">Select Role</option>
@@ -141,45 +112,6 @@ export default function Create({ roles, units, departments }: { roles: Role[], u
                                 </select>
                                 <InputError className="mt-2" message={errors.role_id} />
                             </div>
-
-                            {/* Conditional Fields based on Role */}
-                            {(selectedRoleKey === 'kanit' || selectedRoleKey === 'guru') && (
-                                <div>
-                                    <InputLabel htmlFor="unit_id" value="Unit Assignment" />
-                                    <select
-                                        id="unit_id"
-                                        className="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
-                                        value={data.unit_id}
-                                        onChange={(e) => setData('unit_id', e.target.value)}
-                                        required
-                                    >
-                                        <option value="">Select Unit</option>
-                                        {units.map(unit => (
-                                            <option key={unit.id} value={unit.id}>{unit.name}</option>
-                                        ))}
-                                    </select>
-                                    <InputError className="mt-2" message={errors.unit_id} />
-                                </div>
-                            )}
-
-                            {selectedRoleKey === 'kabid' && (
-                                <div>
-                                    <InputLabel htmlFor="department_id" value="Department Assignment" />
-                                    <select
-                                        id="department_id"
-                                        className="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
-                                        value={data.department_id}
-                                        onChange={(e) => setData('department_id', e.target.value)}
-                                        required
-                                    >
-                                        <option value="">Select Department</option>
-                                        {departments.map(dept => (
-                                            <option key={dept.id} value={dept.id}>{dept.name}</option>
-                                        ))}
-                                    </select>
-                                    <InputError className="mt-2" message={errors.department_id} />
-                                </div>
-                            )}
 
                             <div className="flex items-center justify-end">
                                 <PrimaryButton className="ml-4" disabled={processing}>

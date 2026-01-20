@@ -9,16 +9,6 @@ export interface User {
         key: string;
     };
     role_id?: number;
-    unit?: {
-        id: number;
-        name: string;
-    };
-    unit_id?: number;
-    department?: {
-        id: number;
-        name: string;
-    };
-    department_id?: number;
 }
 
 export type PageProps<
@@ -27,4 +17,13 @@ export type PageProps<
     auth: {
         user: User;
     };
+    flash: {
+        success?: string;
+        error?: string;
+        warning?: string;
+    };
+    config: {
+        max_upload_size: number;
+    };
+    errors: Partial<Record<string, string>>;
 };

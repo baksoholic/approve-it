@@ -9,7 +9,7 @@ interface Props extends PageProps {
 export default function Index({ auth, users }: Props) {
     const handleDelete = (id: number) => {
         if (confirm('Are you sure you want to delete this user?')) {
-            router.delete(route('users.destroy', id));
+            router.delete(route('admin.users.destroy', id));
         }
     };
 
@@ -18,10 +18,10 @@ export default function Index({ auth, users }: Props) {
             header={
                 <div className="flex justify-between items-center">
                     <h2 className="font-bold text-2xl text-gray-800 leading-tight">
-                        👥 Users & Assignments
+                        👥 Users
                     </h2>
                     <Link
-                        href={route('users.create')}
+                        href={route('admin.users.create')}
                         className="inline-flex items-center px-4 py-2 bg-indigo-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-indigo-700 focus:bg-indigo-700 active:bg-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition ease-in-out duration-150"
                     >
                         Create User
@@ -40,7 +40,6 @@ export default function Index({ auth, users }: Props) {
                                     <tr>
                                         <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">User</th>
                                         <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Role</th>
-                                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Assignment</th>
                                         <th className="px-6 py-4 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
                                     </tr>
                                 </thead>
@@ -60,25 +59,14 @@ export default function Index({ auth, users }: Props) {
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${user.role?.key === 'superadmin' ? 'bg-red-100 text-red-800' :
-                                                        user.role?.key === 'kabid' ? 'bg-purple-100 text-purple-800' :
-                                                            user.role?.key === 'kanit' ? 'bg-blue-100 text-blue-800' :
-                                                                'bg-green-100 text-green-800'
+                                                    'bg-green-100 text-green-800'
                                                     }`}>
                                                     {user.role?.name || 'N/A'}
                                                 </span>
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                                {user.unit && (
-                                                    <span className="block">Unit: <span className="font-semibold text-gray-700">{user.unit.name}</span></span>
-                                                )}
-                                                {user.department && (
-                                                    <span className="block">Dept: <span className="font-semibold text-gray-700">{user.department.name}</span></span>
-                                                )}
-                                                {!user.unit && !user.department && <span className="italic text-gray-400">No assignment</span>}
-                                            </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium space-x-2">
                                                 <Link
-                                                    href={route('users.edit', user.id)}
+                                                    href={route('admin.users.edit', user.id)}
                                                     className="text-indigo-600 hover:text-indigo-900 dark:text-indigo-400 dark:hover:text-indigo-300"
                                                 >
                                                     Edit

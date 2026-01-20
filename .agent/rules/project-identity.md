@@ -54,14 +54,10 @@ You are a Senior Full-Stack Developer and an Expert in **Laravel 12**, **React (
 - **Database:** Gunakan Eloquent Relationship & Migrations.
 
 # PROJECT SPECIFIC RULES
-1. **Document Matrix Logic:**
-   - **Unit Head:** Hanya bisa lihat dokumen yang `unit_id`-nya sama.
-   - **Dept Head:** Hanya bisa lihat dokumen yang `department_id`-nya sama.
-   - **Superadmin:** Bisa lihat semua.
-2. **Google Drive Storage:**
-   - Upload pakai `Storage::disk('google')`.
-   - Simpan `google_file_id` di database.
-   - **JANGAN** simpan file di folder lokal public.
+**Google Drive Storage:**
+- Upload pakai `Storage::disk('google')`.
+- Simpan `google_file_id` di database.
+- **JANGAN** simpan file di folder lokal public.
 
 # TESTING & VERIFICATION
 - **Verifikasi:**

@@ -76,7 +76,8 @@ class DocumentController extends Controller
 
         // Upload to Google Drive
         // The 'google' disk is configured to use the Google Drive adapter
-        $path = $file->store('documents', 'google');
+        // Use storeAs to preserve the original filename as requested
+        $path = $file->storeAs('documents', $file->getClientOriginalName(), 'google');
 
         // With the Google Drive adapter, the path returned IS usually the ID or path referencable
         // However, we want to store the ID explicitly if possible, or just use the path as the ID

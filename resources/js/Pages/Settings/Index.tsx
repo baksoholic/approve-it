@@ -26,7 +26,7 @@ export default function Settings({ auth, settings }: Props) {
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-        patch(route('settings.update'));
+        patch(route('admin.settings.update'));
     };
 
     return (

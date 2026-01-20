@@ -32,7 +32,17 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $request->user() ? $request->user()->load(['role', 'unit', 'department']) : null,
+                'user' => $request->user() ? $request->user()->load(['role']) : null,
+            ],
+            'flash' => [
+                'success' => fn() => $request->session()->get('success'),
+                'error' => fn() => $request->query('error_code') === 'upload_limit_exceeded'
+                    ? 'File yang Anda upload terlalu besar. Maksimal 8MB.'
+                    : $request->session()->get('error'),
+                'warning' => fn() => $request->session()->get('warning'),
+            ],
+            'config' => [
+                'max_upload_size' => (int) env('MAX_UPLOAD_SIZE', 10240),
             ],
         ];
     }

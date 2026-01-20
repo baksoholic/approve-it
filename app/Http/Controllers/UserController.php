@@ -2,9 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Department;
 use App\Models\Role;
-use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\Request;
@@ -19,7 +17,7 @@ class UserController extends Controller
      */
     public function index()
     {
-        $users = User::with(['role', 'unit', 'department'])->latest()->get();
+        $users = User::with(['role'])->latest()->get();
         return Inertia::render('Users/Index', [
             'users' => $users
         ]);
@@ -32,8 +30,6 @@ class UserController extends Controller
     {
         return Inertia::render('Users/Create', [
             'roles' => Role::all(),
-            'units' => Unit::all(),
-            'departments' => Department::all(),
         ]);
     }
 
@@ -47,8 +43,6 @@ class UserController extends Controller
             'email' => 'required|string|lowercase|email|max:255|unique:' . User::class,
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
             'role_id' => 'required|exists:roles,id',
-            'unit_id' => 'nullable|exists:units,id',
-            'department_id' => 'nullable|exists:departments,id',
         ]);
 
         $user = User::create([
@@ -56,13 +50,11 @@ class UserController extends Controller
             'email' => $request->email,
             'password' => Hash::make($request->password),
             'role_id' => $request->role_id,
-            'unit_id' => $request->unit_id,
-            'department_id' => $request->department_id,
         ]);
 
         event(new Registered($user));
 
-        return redirect()->route('users.index')->with('success', 'User created successfully.');
+        return redirect()->route('admin.users.index')->with('success', 'User created successfully.');
     }
 
     /**
@@ -71,10 +63,8 @@ class UserController extends Controller
     public function edit(User $user)
     {
         return Inertia::render('Users/Edit', [
-            'user' => $user->load(['role', 'unit', 'department']),
+            'user' => $user->load(['role']),
             'roles' => Role::all(),
-            'units' => Unit::all(),
-            'departments' => Department::all(),
         ]);
     }
 
@@ -87,8 +77,6 @@ class UserController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|string|lowercase|email|max:255|unique:' . User::class . ',email,' . $user->id,
             'role_id' => 'required|exists:roles,id',
-            'unit_id' => 'nullable|exists:units,id',
-            'department_id' => 'nullable|exists:departments,id',
             'password' => ['nullable', 'confirmed', Rules\Password::defaults()],
         ]);
 
@@ -96,8 +84,6 @@ class UserController extends Controller
             'name' => $request->name,
             'email' => $request->email,
             'role_id' => $request->role_id,
-            'unit_id' => $request->unit_id,
-            'department_id' => $request->department_id,
         ];
 
         if ($request->filled('password')) {
@@ -106,7 +92,7 @@ class UserController extends Controller
 
         $user->update($data);
 
-        return redirect()->route('users.index')->with('success', 'User updated successfully.');
+        return redirect()->route('admin.users.index')->with('success', 'User updated successfully.');
     }
 
     /**
@@ -120,6 +106,6 @@ class UserController extends Controller
 
         $user->delete();
 
-        return redirect()->route('users.index')->with('success', 'User deleted successfully.');
+        return redirect()->route('admin.users.index')->with('success', 'User deleted successfully.');
     }
 }

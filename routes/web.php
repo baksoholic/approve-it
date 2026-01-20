@@ -9,23 +9,27 @@ Route::get('/', function () {
     return redirect()->route('login');
 });
 
-Route::get('/dashboard', function () {
-    return Inertia::render('Dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+// User Dashboard & Submissions
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('/dashboard', [\App\Http\Controllers\SubmissionController::class, 'index'])->name('dashboard');
+
+    Route::get('/forms/{form}', [\App\Http\Controllers\SubmissionController::class, 'create'])->name('forms.show');
+    Route::post('/forms/{form}', [\App\Http\Controllers\SubmissionController::class, 'store'])->name('forms.store');
+
+    Route::patch('/submissions/{submission}', [\App\Http\Controllers\SubmissionController::class, 'updateStatus'])->name('submissions.update-status');
+});
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
-    Route::patch('/documents/{document}/status', [\App\Http\Controllers\DocumentController::class, 'updateStatus'])->name('documents.update-status');
-    Route::resource('documents', \App\Http\Controllers\DocumentController::class)->only(['index', 'create', 'store', 'show']);
-
-    Route::middleware(['role:superadmin'])->group(function () {
-        Route::resource('departments', \App\Http\Controllers\DepartmentController::class);
-        Route::resource('units', \App\Http\Controllers\UnitController::class);
+    // Superadmin Routes
+    Route::middleware(['role:superadmin'])->prefix('admin')->name('admin.')->group(function () {
         Route::resource('users', \App\Http\Controllers\UserController::class);
-        Route::get('/organization', [\App\Http\Controllers\OrganizationController::class, 'index'])->name('organization.index');
+        Route::patch('forms/{id}/restore', [\App\Http\Controllers\FormController::class, 'restore'])->name('forms.restore');
+        Route::delete('forms/{id}/force-delete', [\App\Http\Controllers\FormController::class, 'forceDelete'])->name('forms.force-delete');
+        Route::resource('forms', \App\Http\Controllers\FormController::class);
         Route::get('/settings', [\App\Http\Controllers\SettingsController::class, 'index'])->name('settings.index');
         Route::patch('/settings', [\App\Http\Controllers\SettingsController::class, 'update'])->name('settings.update');
     });
