@@ -28,25 +28,31 @@ class FormController extends Controller
      */
     public function create()
     {
+        $defaultName = $this->generateDefaultName();
+
         return Inertia::render('Admin/Forms/Builder', [
             'users' => User::whereHas('role', function ($q) {
                 $q->where('key', 'user');
-            })->get(), // Only regular users can be approvers usually, or maybe admins too. Let's allow all for now except superadmin? Or just all.
+            })->get(),
+            'defaultName' => $defaultName,
         ]);
     }
 
     /**
      * Store a newly created resource in storage.
      */
+    /**
+     * Store a newly created resource in storage.
+     */
     public function store(Request $request)
     {
         $request->validate([
-            'name' => 'required|string|max:255',
+            'name' => 'nullable|string|max:255',
             'description' => 'nullable|string',
             'approval_type' => 'required|in:sequential,parallel',
             'fields' => 'required|array|min:1',
             'fields.*.label' => 'required|string',
-            'fields.*.type' => 'required|in:text,number,select,checkbox,file',
+            'fields.*.type' => 'required|in:text,number,select,checkbox,file,url,date,textarea',
             'fields.*.options' => 'nullable|array',
             'fields.*.required' => 'boolean',
             'approvers' => 'required|array|min:1',
@@ -54,9 +60,14 @@ class FormController extends Controller
             'approvers.*.order' => 'required|integer',
         ]);
 
-        DB::transaction(function () use ($request) {
+        $name = $request->name;
+        if (empty($name)) {
+            $name = $this->generateDefaultName();
+        }
+
+        DB::transaction(function () use ($request, $name) {
             $form = Form::create([
-                'name' => $request->name,
+                'name' => $name,
                 'description' => $request->description,
                 'approval_type' => $request->approval_type,
             ]);
@@ -115,19 +126,24 @@ class FormController extends Controller
     public function update(Request $request, Form $form)
     {
         $request->validate([
-            'name' => 'required|string|max:255',
+            'name' => 'nullable|string|max:255',
             'description' => 'nullable|string',
             'approval_type' => 'required|in:sequential,parallel',
             'fields' => 'required|array|min:1',
             'fields.*.label' => 'required|string',
-            'fields.*.type' => 'required|in:text,number,select,checkbox,file',
+            'fields.*.type' => 'required|in:text,number,select,checkbox,file,url,date,textarea',
             'approvers' => 'required|array|min:1',
             'approvers.*.user_id' => 'required|exists:users,id',
         ]);
 
-        DB::transaction(function () use ($request, $form) {
+        $name = $request->name;
+        if (empty($name)) {
+            $name = $this->generateDefaultName();
+        }
+
+        DB::transaction(function () use ($request, $form, $name) {
             $form->update([
-                'name' => $request->name,
+                'name' => $name,
                 'description' => $request->description,
                 'approval_type' => $request->approval_type,
             ]);
@@ -164,6 +180,25 @@ class FormController extends Controller
         });
 
         return redirect()->route('admin.forms.index')->with('success', 'Form updated successfully.');
+    }
+
+    private function generateDefaultName()
+    {
+        $prefix = 'Untitled Form';
+        // Check for existing forms with "Untitled Form X"
+        $forms = Form::where('name', 'like', "$prefix%")->pluck('name');
+
+        $maxNumber = 0;
+
+        foreach ($forms as $name) {
+            if ($name === $prefix) {
+                $maxNumber = max($maxNumber, 1); // "Untitled Form" counts as 1 effectively if we want next to be 2
+            } elseif (preg_match('/^Untitled Form (\d+)$/', $name, $matches)) {
+                $maxNumber = max($maxNumber, (int) $matches[1]);
+            }
+        }
+
+        return $prefix . ' ' . ($maxNumber + 1);
     }
 
     /**

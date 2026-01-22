@@ -37,11 +37,6 @@ export default function Index({ auth, forms, trashedForms }: PageProps<{ forms: 
             <Head title="Forms" />
 
             <div className="py-6 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-                {flash.success && (
-                    <div className="mb-6 bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-xl text-sm font-medium">
-                        {flash.success}
-                    </div>
-                )}
 
                 <Tabs defaultValue="forms" className="w-full">
                     <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6 border-b border-gray-200">
@@ -74,9 +69,12 @@ export default function Index({ auth, forms, trashedForms }: PageProps<{ forms: 
                             {forms.length > 0 ? (
                                 <div className="divide-y divide-gray-100">
                                     {forms.map((form) => (
-                                        <div key={form.id} className="p-4 sm:px-6 hover:bg-gray-50/50 transition-colors flex items-center justify-between group">
+                                        <div
+                                            key={form.id}
+                                            className="p-4 sm:px-6 hover:bg-gray-50/50 transition-colors flex items-center justify-between group"
+                                        >
                                             <div className="flex flex-col gap-1 min-w-0">
-                                                <h3 className="font-semibold text-gray-900 text-sm sm:text-base truncate pr-4">
+                                                <h3 className="font-semibold text-gray-900 text-sm sm:text-base truncate pr-4 group-hover:text-indigo-600 transition-colors">
                                                     {form.name}
                                                 </h3>
                                                 <div className="flex items-center gap-1.5 text-xs text-gray-500">
@@ -96,7 +94,7 @@ export default function Index({ auth, forms, trashedForms }: PageProps<{ forms: 
 
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger asChild>
-                                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-black">
+                                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-black transition-colors">
                                                             <MoreHorizontal className="h-4 w-4" />
                                                             <span className="sr-only">Open menu</span>
                                                         </Button>
@@ -152,7 +150,10 @@ export default function Index({ auth, forms, trashedForms }: PageProps<{ forms: 
                             {trashedForms.length > 0 ? (
                                 <div className="divide-y divide-gray-100">
                                     {trashedForms.map((form) => (
-                                        <div key={form.id} className="p-4 sm:px-6 hover:bg-gray-50/50 transition-colors flex items-center justify-between group">
+                                        <div
+                                            key={form.id}
+                                            className="p-4 sm:px-6 hover:bg-gray-50/50 transition-colors flex items-center justify-between group"
+                                        >
                                             <div className="flex flex-col gap-1 min-w-0">
                                                 <h3 className="font-semibold text-gray-900 text-sm sm:text-base truncate pr-4">
                                                     {form.name}
@@ -174,7 +175,7 @@ export default function Index({ auth, forms, trashedForms }: PageProps<{ forms: 
 
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger asChild>
-                                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-black">
+                                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-black transition-colors">
                                                             <MoreHorizontal className="h-4 w-4" />
                                                             <span className="sr-only">Open menu</span>
                                                         </Button>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\Form;
 use App\Models\Submission;
 use App\Models\SubmissionApproval;
@@ -15,28 +16,39 @@ class SubmissionController extends Controller
     /**
      * Display a listing of available forms and my submissions.
      */
-    public function index()
+    public function index(Request $request)
     {
         $user = auth()->user();
 
-        // 1. Available Forms (All forms for now)
-        $forms = Form::all();
+        // Filter Parameters
+        $search = $request->input('search');
+        $status = $request->input('status');
+        $tab = $request->input('tab', 'forms');
 
-        // 2. My Submissions
-        $mySubmissions = Submission::with(['form', 'approvals.user'])
-            ->where('user_id', $user->id)
-            ->latest()
+        // 1. Available Forms (Allow search by name)
+        $forms = Form::query()
+            ->when($search && $tab === 'forms', function ($query) use ($search) {
+                $query->where('name', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%");
+            })
             ->get();
 
-        // 3. Incoming Approvals (Tasks for me)
-        // I need to find submissions where:
-        // - I am an approver (in submission_approvals)
-        // - The approval status is 'pending'
-        // - AND (Parallel OR (Sequential AND current_step matches my order))
+        // 2. My Submissions (Pagination + Search + Filter)
+        $mySubmissions = Submission::with(['form', 'approvals.user'])
+            ->where('user_id', $user->id)
+            ->when($search && $tab === 'my-submissions', function ($query) use ($search) {
+                $query->whereHas('form', function ($q) use ($search) {
+                    $q->where('name', 'like', "%{$search}%");
+                });
+            })
+            ->when($status && $tab === 'my-submissions' && $status !== 'all', function ($query) use ($status) {
+                $query->where('status', $status);
+            })
+            ->latest()
+            ->paginate(5, ['*'], 'submissions_page')
+            ->withQueryString();
 
-        // This query is a bit complex. Let's simplify:
-        // Get all my pending approvals first.
-        // Optimized SQL Query
+        // 3. Incoming Approvals (Pagination + Search + Filter)
         $incomingApprovals = SubmissionApproval::with(['submission.form', 'submission.user', 'submission.values.field'])
             ->where('submission_approvals.user_id', $user->id)
             ->where('submission_approvals.status', 'pending')
@@ -45,17 +57,38 @@ class SubmissionController extends Controller
             })
             ->join('submissions', 'submission_approvals.submission_id', '=', 'submissions.id')
             ->join('forms', 'submissions.form_id', '=', 'forms.id')
+            ->join('users', 'submissions.user_id', '=', 'users.id') // Join users for search
             ->select('submission_approvals.*')
             ->where(function ($query) {
                 $query->where('forms.approval_type', 'parallel')
                     ->orWhereColumn('submissions.current_step', 'submission_approvals.order');
             })
-            ->get();
+            ->when($search && $tab === 'approvals', function ($query) use ($search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('forms.name', 'like', "%{$search}%") // Search Form Name
+                        ->orWhere('users.name', 'like', "%{$search}%"); // Search User Name
+                });
+            })
+            ->when($status && $tab === 'approvals' && $status !== 'all', function ($query) use ($status) {
+                // Filter by Submission Status (though usually optimal aprovals are pending)
+            })
+            ->paginate(5, ['*'], 'approvals_page')
+            ->withQueryString();
+
+        // 4. Approval History (Processed approvals)
+        $approvalHistory = SubmissionApproval::with(['submission.form', 'submission.user'])
+            ->where('user_id', $user->id)
+            ->whereIn('status', ['approved', 'rejected'])
+            ->latest('updated_at')
+            ->paginate(10, ['*'], 'history_page')
+            ->withQueryString();
 
         return Inertia::render('User/Dashboard', [
             'forms' => $forms,
             'mySubmissions' => $mySubmissions,
             'incomingApprovals' => $incomingApprovals,
+            'approvalHistory' => $approvalHistory,
+            'filters' => $request->only(['search', 'status', 'tab']),
         ]);
     }
 
@@ -86,8 +119,13 @@ class SubmissionController extends Controller
                 }
                 if ($field->type === 'number')
                     $rule[] = 'numeric';
-                if ($field->type === 'text')
+                if ($field->type === 'text' || $field->type === 'textarea')
                     $rule[] = 'string';
+                if ($field->type === 'url')
+                    $rule[] = 'url';
+                if ($field->type === 'date')
+                    $rule[] = 'date';
+
                 $rules['fields.' . $field->name] = $rule;
             } else {
                 $rules['fields.' . $field->name] = ['nullable'];
@@ -139,7 +177,6 @@ class SubmissionController extends Controller
             }
 
             // 4. Initialize Approvals
-            // We create records for ALL approvers defined in the form.
             foreach ($form->approvers as $approver) {
                 $submission->approvals()->create([
                     'user_id' => $approver->user_id,
@@ -147,6 +184,9 @@ class SubmissionController extends Controller
                     'order' => $approver->order,
                 ]);
             }
+
+            // 5. Log Activity
+            $this->logActivity('created', "Created submission #{$submission->id} for form '{$form->name}'", $submission);
         });
 
         return redirect()->route('dashboard')->with('success', 'Submission sent successfully.');
@@ -178,21 +218,27 @@ class SubmissionController extends Controller
                 'note' => $request->note,
             ]);
 
+            // Log user action
+            $this->logActivity(
+                $request->status,
+                ucfirst($request->status) . " submission #{$submission->id}. Note: " . ($request->note ?? '-'),
+                $submission
+            );
+
             $form = $submission->form;
 
             // 2. Global Logic
             if ($request->status === 'rejected') {
                 // If ANY reject -> Global Reject
                 $submission->update(['status' => 'rejected']);
+                $this->logActivity('rejected', "Submission #{$submission->id} was fully rejected.", $submission);
             } else {
                 // If Approved
                 if ($form->approval_type === 'sequential') {
                     // Check if there is a next step
-                    // Find my order
                     $myConfig = $form->approvers()->where('user_id', $user->id)->first();
                     $myOrder = $myConfig->order;
 
-                    // Is there an order > myOrder?
                     $nextApprover = $form->approvers()->where('order', '>', $myOrder)->orderBy('order')->first();
 
                     if ($nextApprover) {
@@ -201,19 +247,65 @@ class SubmissionController extends Controller
                     } else {
                         // No next step -> Fully Approved
                         $submission->update(['status' => 'approved']);
+                        $this->logActivity('approved', "Submission #{$submission->id} was fully approved.", $submission);
                     }
 
                 } else {
                     // Parallel
-                    // Check if ALL approvals are 'approved'
                     $pendingOrRejected = $submission->approvals()->where('status', '!=', 'approved')->exists();
                     if (!$pendingOrRejected) {
                         $submission->update(['status' => 'approved']);
+                        $this->logActivity('approved', "Submission #{$submission->id} was fully approved.", $submission);
                     }
                 }
             }
         });
 
         return back()->with('success', 'Approval status updated.');
+    }
+
+    /**
+     * Display the specified submission.
+     */
+    public function show(Submission $submission)
+    {
+        // Authorization: Access only if owner or approver (or superadmin if implemented)
+        $user = auth()->user();
+        if ($submission->user_id !== $user->id) {
+            // Check if user is an approver
+            $isApprover = $submission->approvals()->where('user_id', $user->id)->exists();
+            if (!$isApprover) {
+                abort(403, 'Unauthorized access to this submission.');
+            }
+        }
+
+        // Load relationships
+        $submission->load([
+            'form.fields',
+            'values.field',
+            'approvals.user',
+            'activityLogs.user', // Load logs with user info
+            'user' // The submitter
+        ]);
+
+        return Inertia::render('User/Submissions/Show', [
+            'submission' => $submission,
+        ]);
+    }
+
+    /**
+     * Log an activity to the database.
+     */
+    private function logActivity($action, $description, $subject = null)
+    {
+        ActivityLog::create([
+            'user_id' => auth()->id(),
+            'action' => $action,
+            'description' => $description,
+            'subject_type' => $subject ? get_class($subject) : null,
+            'subject_id' => $subject ? $subject->id : null,
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+        ]);
     }
 }

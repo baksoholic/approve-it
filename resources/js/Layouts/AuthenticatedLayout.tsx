@@ -2,56 +2,80 @@ import ApplicationLogo from '@/Components/ApplicationLogo';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/Components/ui/sidebar";
 import { DashboardSidebar } from "@/Components/Sidebar03/app-sidebar";
 import { Link, usePage } from '@inertiajs/react';
-import { PropsWithChildren, ReactNode } from 'react';
+import { PropsWithChildren, ReactNode, useEffect } from 'react';
 import { PageProps } from '@/types';
+import { cn } from "@/lib/utils";
+import { Toaster } from "@/Components/ui/sonner";
+import { toast } from "sonner";
+
+interface AuthenticatedProps {
+    header?: ReactNode | boolean;
+    children: ReactNode;
+    noPadding?: boolean;
+    showSidebar?: boolean;
+}
 
 export default function Authenticated({
     header,
     children,
-}: PropsWithChildren<{ header?: ReactNode }>) {
+    noPadding = false,
+    showSidebar = true,
+}: AuthenticatedProps) {
     const { auth, flash, errors } = usePage<PageProps>().props;
     const user = auth.user;
 
-    return (
-        <SidebarProvider>
-            <DashboardSidebar user={user} />
-            <SidebarInset>
-                <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
-                    {header && (
+    useEffect(() => {
+        if (flash.success) {
+            toast.success(flash.success);
+        }
+        if (flash.error) {
+            toast.error("Error", {
+                description: flash.error,
+            });
+        }
+        if (flash.warning) {
+            toast.warning(flash.warning);
+        }
+        // Note: Validation errors (from 422) are handled by individual pages
+        // to provide more specific error messages
+    }, [flash]);
+
+    const mainContent = (
+        <>
+            {header !== false && (
+                <header className={cn("flex h-16 shrink-0 items-center gap-2 border-b px-4", !showSidebar && "bg-white")}>
+                    {showSidebar && <SidebarTrigger className="-ml-1" />}
+                    {showSidebar && <div className="w-px h-6 bg-gray-200 mx-2" />}
+                    {header && typeof header !== 'boolean' && (
                         <div className="flex-1">
                             {header}
                         </div>
                     )}
                 </header>
+            )}
 
-                {/* Flash Messages */}
-                {flash.success && (
-                    <div className="mx-auto px-4 sm:px-6 lg:px-8 mt-4">
-                        <div className="bg-green-100 border-l-4 border-green-500 text-green-700 p-4 rounded shadow-sm" role="alert">
-                            <p>{flash.success}</p>
-                        </div>
-                    </div>
-                )}
-                {(flash.error || Object.keys(errors).length > 0) && (
-                    <div className="mx-auto px-4 sm:px-6 lg:px-8 mt-4">
-                        <div className="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 rounded shadow-sm" role="alert">
-                            <p className="font-bold">Error</p>
-                            <p>{flash.error || 'Terdapat kesalahan dalam pengisian formulir. Mohon periksa kembali inputan Anda.'}</p>
-                        </div>
-                    </div>
-                )}
-                {flash.warning && (
-                    <div className="mx-auto px-4 sm:px-6 lg:px-8 mt-4">
-                        <div className="bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4 rounded shadow-sm" role="alert">
-                            <p>{flash.warning}</p>
-                        </div>
-                    </div>
-                )}
+            <main className={cn("flex-1 overflow-y-auto", noPadding ? "p-0" : "p-6")}>
+                {children}
+            </main>
+        </>
+    );
 
-                <main className="flex-1 overflow-y-auto p-6">
-                    {children}
-                </main>
+    if (!showSidebar) {
+        return (
+            <div className="flex min-h-screen w-full flex-col bg-gray-50/50">
+                {mainContent}
+                <Toaster richColors />
+            </div>
+        );
+    }
+
+    return (
+        <SidebarProvider>
+            <DashboardSidebar user={user} />
+            <SidebarInset>
+                {mainContent}
             </SidebarInset>
+            <Toaster richColors />
         </SidebarProvider>
     );
 }

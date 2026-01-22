@@ -16,6 +16,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/forms/{form}', [\App\Http\Controllers\SubmissionController::class, 'create'])->name('forms.show');
     Route::post('/forms/{form}', [\App\Http\Controllers\SubmissionController::class, 'store'])->name('forms.store');
 
+    Route::get('/submissions/{submission}', [\App\Http\Controllers\SubmissionController::class, 'show'])->name('submissions.show');
     Route::patch('/submissions/{submission}', [\App\Http\Controllers\SubmissionController::class, 'updateStatus'])->name('submissions.update-status');
 });
 
