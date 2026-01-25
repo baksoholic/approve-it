@@ -1,7 +1,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, useForm, router } from '@inertiajs/react';
 import { PageProps } from '@/types';
-import { FormEventHandler, useState, useEffect } from 'react';
+import { FormEventHandler, useState, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import {
     AlertDialog,
@@ -54,9 +54,14 @@ export default function Show({ auth, form }: Props) {
     });
 
     // Navigation Protection
+    const stateRef = useRef({ isDirty, processing });
+    useEffect(() => {
+        stateRef.current = { isDirty, processing };
+    }, [isDirty, processing]);
+
     useEffect(() => {
         const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-            if (isDirty && !processing) {
+            if (stateRef.current.isDirty && !stateRef.current.processing) {
                 e.preventDefault();
                 e.returnValue = '';
                 return '';
@@ -68,7 +73,8 @@ export default function Show({ auth, form }: Props) {
         const removeRouterListener = router.on('before', (event) => {
             const visit = event.detail.visit;
             if (visit.method.toLowerCase() !== 'get') return;
-            if (isDirty && !processing) {
+
+            if (stateRef.current.isDirty && !stateRef.current.processing) {
                 event.preventDefault();
                 const url = visit.url.href;
                 setPendingNavigation(url);
@@ -81,7 +87,7 @@ export default function Show({ auth, form }: Props) {
             window.removeEventListener('beforeunload', handleBeforeUnload);
             removeRouterListener();
         };
-    }, [isDirty, processing]);
+    }, []); // Stable Subscriptions
 
     const handleConfirmExit = () => {
         if (pendingNavigation) {

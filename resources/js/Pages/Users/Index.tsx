@@ -10,7 +10,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/Components/ui/table';
-import { Plus, Pencil, Trash2, Search, MoreHorizontal } from 'lucide-react';
+import { Plus, Pencil, Trash2, Search, MoreHorizontal, AlertTriangle, Loader2 } from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -22,7 +22,16 @@ import {
 import { Badge } from '@/Components/ui/badge';
 import { Input } from '@/Components/ui/input';
 import { useState } from 'react';
-import { format } from 'date-fns';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/Components/ui/alert-dialog";
 
 interface UsersIndexProps extends PageProps {
     users: User[];
@@ -30,16 +39,29 @@ interface UsersIndexProps extends PageProps {
 
 export default function Index({ auth, users: initialUsers }: UsersIndexProps) {
     const [search, setSearch] = useState('');
-    const { delete: destroy } = useForm({});
+    const [userToDelete, setUserToDelete] = useState<User | null>(null);
+    const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+
+    const { delete: destroy, processing } = useForm({});
 
     const filteredUsers = initialUsers.filter(user =>
         user.name.toLowerCase().includes(search.toLowerCase()) ||
         user.email.toLowerCase().includes(search.toLowerCase())
     );
 
-    const handleDelete = (id: number) => {
-        if (confirm('Are you sure you want to delete this user?')) {
-            destroy(route('admin.users.destroy', id));
+    const openDeleteDialog = (user: User) => {
+        setUserToDelete(user);
+        setIsDeleteDialogOpen(true);
+    };
+
+    const confirmDelete = () => {
+        if (userToDelete) {
+            destroy(route('admin.users.destroy', userToDelete.id), {
+                onSuccess: () => {
+                    setIsDeleteDialogOpen(false);
+                    setUserToDelete(null);
+                },
+            });
         }
     };
 
@@ -118,7 +140,7 @@ export default function Index({ auth, users: initialUsers }: UsersIndexProps) {
                                                         <DropdownMenuSeparator />
                                                         <DropdownMenuItem
                                                             className="text-red-600 focus:text-red-600 focus:bg-red-50 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                                            onClick={() => handleDelete(user.id)}
+                                                            onClick={() => openDeleteDialog(user)}
                                                             disabled={user.id === auth.user.id}
                                                         >
                                                             <Trash2 className="mr-2 h-4 w-4" /> Delete
@@ -140,6 +162,38 @@ export default function Index({ auth, users: initialUsers }: UsersIndexProps) {
                     </div>
                 </div>
             </div>
+
+            <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+                <AlertDialogContent className="max-w-[400px]">
+                    <AlertDialogHeader>
+                        <div className="mx-auto w-12 h-12 rounded-full bg-red-100 flex items-center justify-center mb-4">
+                            <AlertTriangle className="h-6 w-6 text-red-600" />
+                        </div>
+                        <AlertDialogTitle className="text-center text-xl">Delete User?</AlertDialogTitle>
+                        <AlertDialogDescription className="text-center px-2">
+                            Are you sure you want to delete <span className="font-semibold text-slate-900">{userToDelete?.name}</span>?
+                            This action cannot be undone and all data associated with this user will be permanently removed.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter className="sm:justify-center gap-2 mt-4">
+                        <AlertDialogCancel className="sm:w-32">Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={(e) => {
+                                e.preventDefault();
+                                confirmDelete();
+                            }}
+                            className="bg-red-600 hover:bg-red-700 sm:w-32"
+                            disabled={processing}
+                        >
+                            {processing ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                                "Delete User"
+                            )}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </AuthenticatedLayout>
     );
 }

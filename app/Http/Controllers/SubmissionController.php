@@ -156,6 +156,8 @@ class SubmissionController extends Controller
             if ($field->type === 'file') {
                 $rule[] = 'file';
                 $rule[] = 'max:' . env('MAX_UPLOAD_SIZE', 10240);
+                // Security: Restrict file types
+                $rule[] = 'mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,zip,rar';
             } elseif ($field->type === 'url') {
                 $rule[] = 'url';
             } elseif ($field->type === 'date') {
@@ -333,12 +335,12 @@ class SubmissionController extends Controller
      */
     public function show(Submission $submission)
     {
-        // Authorization: Access only if owner or approver (or superadmin if implemented)
+        // Authorization: Access only if owner or approver or superadmin
         $user = auth()->user();
         if ($submission->user_id !== $user->id) {
             // Check if user is an approver
             $isApprover = $submission->approvals()->where('user_id', $user->id)->exists();
-            if (!$isApprover) {
+            if (!$isApprover && $user->role_id !== 1) {
                 abort(403, 'Unauthorized access to this submission.');
             }
         }
@@ -424,6 +426,75 @@ class SubmissionController extends Controller
             abort(404, 'File not found on Google Drive.');
         }
 
+        // Try to get Google Drive Metadata (ID or WebViewLink)
+        // With masbug/flysystem-google-drive-ext, getMetadata might return 'extra_metadata' with ID
+        $disk = \Illuminate\Support\Facades\Storage::disk('google');
+        // $metadata = $disk->getMetadata($path); // Generic Flysystem
+
+        // Alternatively, use the adapter if needed, but standard metadata might hold it.
+        // For simplicity, let's assume we can get the ID from metadata or the path if it WAS the ID (but here path is 'documents/filename').
+
+        // masbug/flysystem-google-drive-ext often allows getting the ID
+        // Let's rely on the fact that for Google Drive, we can try to get the 'path' as ID if configured, 
+        // BUT current config uses human readable paths.
+
+        // We will try to fetch the file's ID or WebViewLink.
+        $googleViewLink = null;
+        try {
+            // This specific adapter often exposes methods or metadata
+            // For now, let's just pass a flag or try to get metadata
+            // If we can't reliably get the link without deeper inspection, we might fail.
+            // However, 'masbug' adapter usually supports `getUrl` which returns a viewable URL if public, 
+            // OR we can get the 'id' from metadata.
+
+            // Let's try to get resources.
+            // $adapter = $disk->getAdapter(); 
+            // If it's the standard one, it uses the service.
+
+            // A safe way is to check metadata
+            // $meta = $disk->getMetadata($path);
+            // $fileId = $meta['path'] ?? $path; // In some configs path IS id.
+
+            // If we can't easily get the ID, we might need to skip this. 
+            // But let's assume valid metadata retrieval:
+            /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
+            $disk = \Illuminate\Support\Facades\Storage::disk('google');
+
+            // Strategy: Get the public/download URL and extract the ID from it.
+            // This is safer than using internal metadata methods and faster than listContents.
+            // Standard Drive URL: https://drive.google.com/uc?id=XYZ&export=download
+            // OR https://drive.google.com/file/d/XYZ/view
+
+            $url = $disk->url($path);
+            $fileId = null;
+
+            // 1. Try to extract ID from Query Param (id=XYZ)
+            parse_str(parse_url($url, PHP_URL_QUERY) ?? '', $queryParams);
+            if (isset($queryParams['id'])) {
+                $fileId = $queryParams['id'];
+            }
+
+            // 2. If not found, try regex for /d/XYZ/ pattern
+            if (!$fileId && preg_match('/\/d\/([a-zA-Z0-9_-]+)/', $url, $matches)) {
+                $fileId = $matches[1];
+            }
+
+            if ($fileId) {
+                $ext = strtolower(pathinfo($filename ?? $path, PATHINFO_EXTENSION));
+
+                // Construct URL based on Extension
+                if (in_array($ext, ['xls', 'xlsx', 'csv'])) {
+                    $googleViewLink = "https://docs.google.com/spreadsheets/d/{$fileId}/edit";
+                } elseif (in_array($ext, ['ppt', 'pptx'])) {
+                    $googleViewLink = "https://docs.google.com/presentation/d/{$fileId}/edit";
+                } elseif (in_array($ext, ['doc', 'docx'])) {
+                    $googleViewLink = "https://docs.google.com/document/d/{$fileId}/edit";
+                }
+            }
+        } catch (\Exception $e) {
+            // content not found or error
+        }
+
         $fileName = $filename ?? basename($path);
         $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
         $isImage = in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg']);
@@ -434,6 +505,7 @@ class SubmissionController extends Controller
             'fileUrl' => route('submissions.download', [$submission->id, $value->id]),
             'fileName' => $fileName,
             'fileType' => $isImage ? 'image' : ($isPdf ? 'pdf' : 'other'),
+            'googleViewLink' => $googleViewLink,
         ]);
     }
 

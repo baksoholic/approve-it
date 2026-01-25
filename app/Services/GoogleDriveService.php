@@ -29,8 +29,22 @@ class GoogleDriveService
 
             $client = new Client();
             $client->setClientId($settings['google_client_id']);
-            $client->setClientSecret($settings['google_client_secret']);
-            $client->refreshToken($settings['google_refresh_token']);
+
+            // Decrypt Secret
+            try {
+                $secret = \Illuminate\Support\Facades\Crypt::decryptString($settings['google_client_secret']);
+            } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
+                $secret = $settings['google_client_secret'];
+            }
+            $client->setClientSecret($secret);
+
+            // Decrypt Refresh Token
+            try {
+                $token = \Illuminate\Support\Facades\Crypt::decryptString($settings['google_refresh_token']);
+            } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
+                $token = $settings['google_refresh_token'];
+            }
+            $client->refreshToken($token);
 
             $service = new Drive($client);
             $about = $service->about->get(['fields' => 'storageQuota']);

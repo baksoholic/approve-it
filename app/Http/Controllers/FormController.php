@@ -136,6 +136,22 @@ class FormController extends Controller
     }
 
     /**
+     * Display submissions for the specified form.
+     */
+    public function submissions(Form $form)
+    {
+        $submissions = $form->submissions()
+            ->with(['user', 'approvals.user'])
+            ->latest()
+            ->paginate(10);
+
+        return Inertia::render('Admin/Forms/Submissions', [
+            'form' => $form,
+            'submissions' => $submissions,
+        ]);
+    }
+
+    /**
      * Display the specified resource.
      */
     public function show(Form $form)

@@ -70,7 +70,7 @@ class DashboardController extends Controller
             'stats' => $stats,
             'activities' => $activities,
             'isSuperAdmin' => $isSuperAdmin,
-            'storage' => $storage,
+            'storage' => fn() => $isSuperAdmin ? $googleDriveService->getQuota() : null,
         ]);
     }
 }

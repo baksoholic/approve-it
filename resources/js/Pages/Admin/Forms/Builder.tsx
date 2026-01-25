@@ -28,6 +28,7 @@ import {
     Copy,
     GripVertical,
     Send,
+    Eye,
 } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { toast } from "sonner";
@@ -63,13 +64,14 @@ import { CanvasPreview } from './Partials/CanvasPreview';
 import { ElementsSelector } from './Partials/ElementsSelector';
 import { ApproverSettings } from './Partials/ApproverSettings';
 import { PropertiesSidebar } from './Partials/PropertiesSidebar';
+import { FormPreview } from './Partials/FormPreview';
 
 const DRAFT_KEY = 'form_builder_draft';
 
 // --- Main Builder Component ---
-export default function Builder({ auth, users, form, defaultName }: PageProps<{ users: User[], form?: any, defaultName?: string }>) {
+export default function Builder({ auth, users, form, defaultName }: PageProps<{ users: User[], form?: FormData & { id: number }, defaultName?: string }>) {
     const isEditing = !!form;
-    const [activeTab, setActiveTab] = useState<'build' | 'approvals'>('build');
+    const [activeTab, setActiveTab] = useState<'build' | 'approvals' | 'preview'>('build');
     const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
     const [activeId, setActiveId] = useState<string | null>(null);
     const [showNameModal, setShowNameModal] = useState(false);
@@ -79,7 +81,7 @@ export default function Builder({ auth, users, form, defaultName }: PageProps<{ 
     const [modalDescription, setModalDescription] = useState('');
 
     // Initial Data Setup
-    const initialFields: FormFieldData[] = form?.fields ? form.fields.map((f: any) => ({
+    const initialFields: FormFieldData[] = form?.fields ? form.fields.map((f: FormFieldData) => ({
         id: f.id ? f.id.toString() : `field-${Math.random().toString(36).substr(2, 9)}`,
         label: f.label,
         description: f.description,
@@ -107,7 +109,7 @@ export default function Builder({ auth, users, form, defaultName }: PageProps<{ 
         ? form.approval_type
         : 'sequential';
 
-    const initialApprovers: ApproverData[] = form?.approvers ? form.approvers.map((a: any) => ({
+    const initialApprovers: ApproverData[] = form?.approvers ? form.approvers.map((a: ApproverData) => ({
         user_id: a.user_id,
         order: a.order,
     })) : [];
@@ -250,9 +252,19 @@ export default function Builder({ auth, users, form, defaultName }: PageProps<{ 
     const [pendingUrl, setPendingUrl] = useState<string | null>(null);
     const isConfirmedRef = useRef(false);
 
+    // Store state in ref for stable usage in event listeners
+    const stateRef = useRef({ isDirty, isConfirmed: false });
+    useEffect(() => {
+        stateRef.current = { isDirty, isConfirmed: isConfirmedRef.current };
+    }, [isDirty]);
+
+    // Update isConfirmedRef when it changes (if managing it separately)
+    // Actually simpler: just use stateRef for everything dynamic.
+    // But isConfirmedRef is already a ref.
+
     useEffect(() => {
         const handlePopState = (event: PopStateEvent) => {
-            if (isDirty && !isConfirmedRef.current) {
+            if (stateRef.current.isDirty && !isConfirmedRef.current) {
                 event.preventDefault();
                 window.history.pushState(null, '', window.location.href);
                 setPendingUrl('BACK');
@@ -262,25 +274,25 @@ export default function Builder({ auth, users, form, defaultName }: PageProps<{ 
 
         window.addEventListener('popstate', handlePopState);
         return () => window.removeEventListener('popstate', handlePopState);
-    }, [isDirty]);
-
-    const handleInertiaStart = (event: CustomEvent) => {
-        const visit = event.detail.visit;
-        if (visit.method.toLowerCase() !== 'get') return; // Allow POST/PUT/DELETE
-
-        if (isDirty && !isConfirmedRef.current) {
-            event.preventDefault();
-            setPendingUrl(visit.url);
-            setShowExitWarning(true);
-        }
-    };
+    }, []); // Empty dependency array = Stable subscription
 
     useEffect(() => {
+        const handleInertiaStart = (event: CustomEvent) => {
+            const visit = event.detail.visit;
+            if (visit.method.toLowerCase() !== 'get') return; // Allow POST/PUT/DELETE
+
+            if (stateRef.current.isDirty && !isConfirmedRef.current) {
+                event.preventDefault();
+                setPendingUrl(visit.url);
+                setShowExitWarning(true);
+            }
+        };
+
         document.addEventListener('inertia:before' as any, handleInertiaStart);
         return () => {
             document.removeEventListener('inertia:before' as any, handleInertiaStart);
         };
-    }, [isDirty]);
+    }, []); // Empty dependency array = Stable subscription
 
 
     const submit = (e: React.FormEvent) => {
@@ -452,6 +464,14 @@ export default function Builder({ auth, users, form, defaultName }: PageProps<{ 
                             >
                                 Approvals
                             </Button>
+                            <Button
+                                variant={activeTab === 'preview' ? 'secondary' : 'ghost'}
+                                onClick={() => setActiveTab('preview')}
+                                className="text-sm rounded-full px-4"
+                            >
+                                <Eye className="h-4 w-4 mr-2" />
+                                Preview
+                            </Button>
                         </div>
                     </div>
 
@@ -556,7 +576,7 @@ export default function Builder({ auth, users, form, defaultName }: PageProps<{ 
                             </div>
                         </>
                     ) : (
-                        // Fallback for Approvals tab
+                        // Fallback for Approvals / Preview tab
                         <div className="flex-1 w-full flex items-center justify-center bg-gray-50 overflow-y-auto">
                             {activeTab === 'approvals' && (
                                 <ApproverSettings
@@ -568,6 +588,15 @@ export default function Builder({ auth, users, form, defaultName }: PageProps<{ 
                                     removeApprover={removeApprover}
                                     updateApprover={updateApprover}
                                 />
+                            )}
+                            {activeTab === 'preview' && (
+                                <div className="w-full h-full p-8">
+                                    <FormPreview
+                                        fields={data.fields}
+                                        formName={data.name}
+                                        formDescription={data.description}
+                                    />
+                                </div>
                             )}
                         </div>
                     )}

@@ -29,10 +29,20 @@ class AppServiceProvider extends ServiceProvider
                 config(['filesystems.disks.google.clientId' => $settings['google_client_id']]);
             }
             if (isset($settings['google_client_secret'])) {
-                config(['filesystems.disks.google.clientSecret' => $settings['google_client_secret']]);
+                try {
+                    $secret = \Illuminate\Support\Facades\Crypt::decryptString($settings['google_client_secret']);
+                } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
+                    $secret = $settings['google_client_secret'];
+                }
+                config(['filesystems.disks.google.clientSecret' => $secret]);
             }
             if (isset($settings['google_refresh_token'])) {
-                config(['filesystems.disks.google.refreshToken' => $settings['google_refresh_token']]);
+                try {
+                    $token = \Illuminate\Support\Facades\Crypt::decryptString($settings['google_refresh_token']);
+                } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
+                    $token = $settings['google_refresh_token'];
+                }
+                config(['filesystems.disks.google.refreshToken' => $token]);
             }
             if (isset($settings['google_folder_id'])) {
                 config(['filesystems.disks.google.folderId' => $settings['google_folder_id']]);

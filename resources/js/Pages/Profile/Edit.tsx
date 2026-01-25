@@ -14,15 +14,12 @@ export default function Edit({
     status,
 }: PageProps<{ mustVerifyEmail: boolean; status?: string }>) {
     return (
-        <AuthenticatedLayout header={false}>
+        <AuthenticatedLayout
+            header={<h2 className="font-semibold text-xl text-gray-800 leading-tight">Profile Settings</h2>}
+        >
             <Head title="Profile" />
 
-            <div className="py-12 max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-8">
-                {/* Profile Header */}
-                <div className="flex flex-col gap-1 px-4 sm:px-0">
-                    <h1 className="text-3xl font-bold tracking-tight text-gray-900">Profile Settings</h1>
-                    <p className="text-gray-500">Manage your account information, password, and security preferences.</p>
-                </div>
+            <div className="py-6 max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-8">
 
                 <div className="space-y-6">
                     {/* Profile Information Section */}

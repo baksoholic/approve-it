@@ -90,12 +90,6 @@ const dashboardRoutes: Route[] = [
     link: route('admin.users.index'),
     restricted: true, // Custom flag to handle in render
   },
-  {
-    id: "settings",
-    title: "Settings",
-    icon: <Settings className="size-4" />,
-    link: route('admin.settings.index'),
-  },
 ];
 
 const teams = [

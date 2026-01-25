@@ -3,7 +3,7 @@ import { Head, Link } from '@inertiajs/react';
 import { Textarea } from '@/Components/ui/textarea';
 import { Badge } from '@/Components/ui/badge';
 import { Label } from '@/Components/ui/label';
-import { Check, Upload, Calendar, Link as LinkIcon, CalendarClock, CalendarRange, ExternalLink, FileText } from 'lucide-react';
+import { Check, Upload, Calendar, Link as LinkIcon, CalendarClock, CalendarRange, ExternalLink, FileText, FileSpreadsheet, FileType2, Presentation } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/Components/ui/button';
 import { cn } from '@/lib/utils';
@@ -879,11 +879,15 @@ export function QuestionRenderer({
                                             const extension = fileName?.split('.').pop()?.toLowerCase();
                                             const isImage = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'].includes(extension || '');
                                             const isPdf = extension === 'pdf';
+                                            const isWord = ['doc', 'docx'].includes(extension || '');
+                                            const isExcel = ['xls', 'xlsx', 'csv'].includes(extension || '');
+                                            const isPPT = ['ppt', 'pptx'].includes(extension || '');
+                                            const isOffice = isWord || isExcel || isPPT;
 
                                             return (
                                                 <div className="w-full space-y-4">
                                                     {/* Preview Box */}
-                                                    {(isImage || isPdf) && (
+                                                    {(isImage || isPdf || isOffice) && (
                                                         <div className="w-full bg-white rounded-lg border border-gray-100 overflow-hidden shadow-sm hover:shadow-md transition-shadow">
                                                             {isImage ? (
                                                                 <div className="relative group">
@@ -898,19 +902,32 @@ export function QuestionRenderer({
                                                                         </Link>
                                                                     </div>
                                                                 </div>
-                                                            ) : isPdf ? (
-                                                                <div className="p-8 flex flex-col items-center justify-center bg-gray-50/50">
-                                                                    <div className="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mb-3">
-                                                                        <FileText className="h-8 w-8" />
+                                                            ) : (
+                                                                <div className="p-8 flex flex-col items-center justify-center bg-gray-50/50 text-center">
+                                                                    <div className={cn(
+                                                                        "w-16 h-16 rounded-full flex items-center justify-center mb-3",
+                                                                        isPdf ? "bg-red-50 text-red-500" :
+                                                                            isWord ? "bg-blue-50 text-blue-500" :
+                                                                                isExcel ? "bg-green-50 text-green-600" :
+                                                                                    isPPT ? "bg-orange-50 text-orange-500" : "bg-gray-100"
+                                                                    )}>
+                                                                        {isPdf && <FileText className="h-8 w-8" />}
+                                                                        {isWord && <FileType2 className="h-8 w-8" />}
+                                                                        {isExcel && <FileSpreadsheet className="h-8 w-8" />}
+                                                                        {isPPT && <Presentation className="h-8 w-8" />}
                                                                     </div>
-                                                                    <span className="text-sm font-medium text-gray-700 mb-4">PDF Document</span>
-                                                                    <Button asChild variant="outline" size="sm">
+                                                                    <span className="text-sm font-medium text-gray-700 mb-4 block max-w-full truncate px-4" title={typeof fileName === 'string' ? fileName : 'Document'}>
+                                                                        {typeof fileName === 'string' ? fileName : 'Document'}
+                                                                    </span>
+
+                                                                    <Button asChild variant="outline" size="sm" className="bg-white">
                                                                         <Link href={fileViewerUrl}>
-                                                                            <ExternalLink className="mr-2 h-4 w-4" /> Open PDF
+                                                                            <ExternalLink className="mr-2 h-4 w-4" />
+                                                                            {isPdf ? 'Open PDF' : 'View Document'}
                                                                         </Link>
                                                                     </Button>
                                                                 </div>
-                                                            ) : null}
+                                                            )}
                                                         </div>
                                                     )}
 

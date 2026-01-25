@@ -34,9 +34,12 @@ Route::middleware('auth')->group(function () {
         Route::patch('forms/{id}/restore', [\App\Http\Controllers\FormController::class, 'restore'])->name('forms.restore');
         Route::delete('forms/{id}/force-delete', [\App\Http\Controllers\FormController::class, 'forceDelete'])->name('forms.force-delete');
         Route::patch('forms/{form}/toggle-status', [\App\Http\Controllers\FormController::class, 'toggleStatus'])->name('forms.toggle-status');
+        Route::get('forms/{form}/submissions', [\App\Http\Controllers\FormController::class, 'submissions'])->name('forms.submissions');
         Route::resource('forms', \App\Http\Controllers\FormController::class);
         Route::get('/settings', [\App\Http\Controllers\SettingsController::class, 'index'])->name('settings.index');
         Route::post('/settings', [\App\Http\Controllers\SettingsController::class, 'update'])->name('settings.update');
+        Route::post('/settings/assets', [\App\Http\Controllers\SettingsController::class, 'storeAsset'])->name('settings.store-asset');
+        Route::delete('/settings/assets/{id}', [\App\Http\Controllers\SettingsController::class, 'destroyAsset'])->name('settings.destroy-asset');
         Route::inertia('/docs/google-drive', 'Docs/GoogleDrive')->name('docs.google-drive');
     });
 });

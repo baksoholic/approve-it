@@ -7,6 +7,7 @@ import {
     CreditCard,
     LogOut,
     Sparkles,
+    Settings,
 } from "lucide-react"
 
 import {
@@ -38,6 +39,7 @@ export function NavUser({
         name: string
         email: string
         avatar?: string
+        role_id?: number;
     }
 }) {
     const { isMobile } = useSidebar()
@@ -88,6 +90,14 @@ export function NavUser({
                                     Account
                                 </Link>
                             </DropdownMenuItem>
+                            {user.role_id === 1 && (
+                                <DropdownMenuItem asChild>
+                                    <Link href={route('admin.settings.index')} className="w-full cursor-pointer">
+                                        <Settings className="mr-2 h-4 w-4" />
+                                        Settings
+                                    </Link>
+                                </DropdownMenuItem>
+                            )}
                         </DropdownMenuGroup>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem asChild className="focus:bg-destructive/10 focus:text-destructive">

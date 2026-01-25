@@ -18,16 +18,24 @@ class AuthenticatedSessionController extends Controller
      */
     public function create(): Response
     {
-        $settings = \App\Models\Setting::whereIn('key', ['login_text', 'login_background_image'])
-            ->pluck('value', 'key');
+        // Randomly select one branding asset (Image Only now)
+        $branding = \App\Models\BrandingAsset::inRandomOrder()->first();
+
+        // Fetch Global Login Text
+        $loginText = \App\Models\Setting::where('key', 'login_text')->value('value');
+
+        // Fallback for BG if no assets exist (Settings migration moved old one, but just in case)
+        $settingsBg = \App\Models\Setting::where('key', 'login_background_image')->value('value');
+
+        $loginBg = $branding
+            ? '/storage/' . $branding->image_path
+            : ($settingsBg ? '/storage/' . $settingsBg : null);
 
         return Inertia::render('Auth/Login', [
             'canResetPassword' => Route::has('password.request'),
             'status' => session('status'),
-            'login_text' => $settings['login_text'] ?? null,
-            'login_bg' => isset($settings['login_background_image'])
-                ? \Illuminate\Support\Facades\Storage::url($settings['login_background_image'])
-                : null,
+            'login_text' => $loginText,
+            'login_bg' => $loginBg,
         ]);
     }
 

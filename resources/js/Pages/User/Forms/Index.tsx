@@ -99,7 +99,18 @@ export default function FormsIndex({ auth, forms, mySubmissions, incomingApprova
             search: search,
             status: val
         }, { preserveState: true, replace: true, preserveScroll: true });
-    };
+    }
+
+    const [isLoading, setIsLoading] = useState(false);
+
+    useEffect(() => {
+        const removeStart = router.on('start', () => setIsLoading(true));
+        const removeFinish = router.on('finish', () => setIsLoading(false));
+        return () => {
+            removeStart();
+            removeFinish();
+        };
+    }, []);;
 
     // Handle Tab Change
     const handleTabChange = (val: string) => {
@@ -233,7 +244,26 @@ export default function FormsIndex({ auth, forms, mySubmissions, incomingApprova
 
                         {/* --- Tab: Available Forms --- */}
                         <TabsContent value="forms" className="space-y-4 outline-none">
-                            {viewType === 'grid' ? (
+                            {isLoading ? (
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                    {[...Array(6)].map((_, i) => (
+                                        <Card key={i} className="flex flex-col h-full border-slate-200 overflow-hidden">
+                                            <div className="h-48 bg-gray-100 animate-pulse" />
+                                            <CardHeader>
+                                                <div className="h-6 bg-gray-100 rounded w-3/4 animate-pulse mb-2" />
+                                                <div className="h-4 bg-gray-100 rounded w-1/2 animate-pulse" />
+                                            </CardHeader>
+                                            <CardContent className="flex-grow">
+                                                <div className="h-4 bg-gray-100 rounded w-full animate-pulse mb-2" />
+                                                <div className="h-4 bg-gray-100 rounded w-2/3 animate-pulse" />
+                                            </CardContent>
+                                            <CardFooter className="pt-0">
+                                                <div className="h-10 bg-gray-100 rounded w-full animate-pulse" />
+                                            </CardFooter>
+                                        </Card>
+                                    ))}
+                                </div>
+                            ) : viewType === 'grid' ? (
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                                     {forms.map(form => (
                                         <Card key={form.id} className="group hover:shadow-md transition-all duration-200 border-slate-200 flex flex-col h-full">

@@ -60,17 +60,11 @@ export default function Login({ status, canResetPassword, login_text, login_bg }
                     />
                 </div>
 
-                {/* Quote / Content */}
+                {/* Footer Quote */}
                 <div className="relative z-10 max-w-lg">
                     <blockquote className="text-2xl font-medium leading-relaxed drop-shadow-md">
                         "{login_text || defaultQuote}"
                     </blockquote>
-
-                </div>
-
-                {/* Footer */}
-                <div className="relative z-10 text-sm opacity-80">
-                    &copy; {new Date().getFullYear()} THI. All rights reserved.
                 </div>
             </div>
 

@@ -161,7 +161,7 @@ export default function Index({ auth, forms, trashedForms }: PageProps<{ forms: 
                                                                 </Link>
                                                             </DropdownMenuItem>
                                                             <DropdownMenuItem asChild>
-                                                                <Link href={route('admin.forms.edit', form.id)} className="w-full cursor-pointer">
+                                                                <Link href={route('admin.forms.submissions', form.id)} className="w-full cursor-pointer">
                                                                     View Submissions
                                                                 </Link>
                                                             </DropdownMenuItem>

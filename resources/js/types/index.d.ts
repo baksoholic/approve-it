@@ -1,13 +1,15 @@
+export interface Role {
+    id: number;
+    name: string;
+    key: string;
+}
+
 export interface User {
     id: number;
     name: string;
     email: string;
     email_verified_at?: string;
-    role?: {
-        id: number;
-        name: string;
-        key: string;
-    };
+    role?: Role;
     role_id?: number;
 }
 

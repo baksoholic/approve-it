@@ -8,22 +8,23 @@ import { Button } from '@/Components/ui/button';
 export default function GoogleDrive() {
     return (
         <AuthenticatedLayout
-            header={<h2 className="font-semibold text-xl text-gray-800 leading-tight">Documentation</h2>}
+            header={
+                <div className="flex items-center justify-between">
+                    <h2 className="font-semibold text-xl text-gray-800 leading-tight">Google Drive Configuration</h2>
+                    <Button variant="ghost" size="sm" className="h-8 gap-1 text-muted-foreground hover:bg-success/10 hover:text-success-text" asChild>
+                        <Link href={route('admin.settings.index')}>
+                            <ArrowLeft className="h-4 w-4" />
+                            Back to Settings
+                        </Link>
+                    </Button>
+                </div>
+            }
         >
             <Head title="Google Drive Setup" />
 
             <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 space-y-8 animate-fade-in">
 
-                <div className="mb-8 border-b pb-6">
-                    <div className="flex items-center justify-between mb-2">
-                        <h1 className="text-3xl font-bold tracking-tight text-gray-900">Google Drive Configuration</h1>
-                        <Button variant="ghost" size="sm" className="h-8 gap-1 pl-2 pr-3 text-muted-foreground hover:text-foreground" asChild>
-                            <Link href={route('admin.settings.index')}>
-                                <ArrowLeft className="h-4 w-4" />
-                                Back to Settings
-                            </Link>
-                        </Button>
-                    </div>
+                <div className="prose prose-slate max-w-none">
                     <p className="text-lg text-gray-500">Step-by-step guide to connecting your Service Account for document storage.</p>
                 </div>
 
