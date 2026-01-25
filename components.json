@@ -22,6 +22,7 @@
     "@blocks": "https://blocks.so/r/{name}.json",
     "@ncdai": "https://chanhdai.com/r/{name}.json",
     "@tour": "https://onboarding-tour.vercel.app/r/{name}.json",
-    "@hooks": "https://shadcn-hooks.vercel.app/r/{name}.json"
+    "@hooks": "https://shadcn-hooks.vercel.app/r/{name}.json",
+    "@shadcnblocks": "https://shadcnblocks.com/r/{name}.json"
   }
 }

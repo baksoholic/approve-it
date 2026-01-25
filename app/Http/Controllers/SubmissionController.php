@@ -27,6 +27,7 @@ class SubmissionController extends Controller
 
         // 1. Available Forms (Allow search by name)
         $forms = Form::query()
+            ->where('is_active', true)
             ->when($search && $tab === 'forms', function ($query) use ($search) {
                 $query->where('name', 'like', "%{$search}%")
                     ->orWhere('description', 'like', "%{$search}%");
@@ -83,7 +84,7 @@ class SubmissionController extends Controller
             ->paginate(10, ['*'], 'history_page')
             ->withQueryString();
 
-        return Inertia::render('User/Dashboard', [
+        return Inertia::render('User/Forms/Index', [
             'forms' => $forms,
             'mySubmissions' => $mySubmissions,
             'incomingApprovals' => $incomingApprovals,
@@ -97,9 +98,25 @@ class SubmissionController extends Controller
      */
     public function create(Form $form)
     {
+        if (!$form->is_active) {
+            abort(403, 'Form ini sedang tidak aktif.');
+        }
+
         $form->load('fields');
+
+        // Merge settings for public view
+        // Convert to array and merge settings for public view
+        $formData = $form->toArray();
+        $formData['fields'] = $form->fields->map(function ($field) {
+            $fieldArray = $field->toArray();
+            if (!empty($field->settings)) {
+                return array_merge($fieldArray, $field->settings);
+            }
+            return $fieldArray;
+        })->all();
+
         return Inertia::render('User/Forms/Show', [
-            'form' => $form,
+            'form' => $formData,
         ]);
     }
 
@@ -108,28 +125,75 @@ class SubmissionController extends Controller
      */
     public function store(Request $request, Form $form)
     {
-        // 1. Dynamic Validation
+        if (!$form->is_active) {
+            abort(403, 'Form ini sedang tidak aktif.');
+        }
+
+        // 1. Pre-process split email fields
+        $inputData = $request->input('fields', []);
+        foreach ($inputData as $key => $value) {
+            $field = $form->fields->firstWhere('name', $key);
+            if ($field && $field->type === 'email' && $value === '@') {
+                $inputData[$key] = null;
+            }
+        }
+        $request->merge(['fields' => $inputData]);
+
+        // 2. Dynamic Validation
         $rules = [];
         foreach ($form->fields as $field) {
-            if ($field->required) {
-                $rule = ['required'];
-                if ($field->type === 'file') {
-                    $rule[] = 'file';
-                    $rule[] = 'max:' . env('MAX_UPLOAD_SIZE', 10240); // default 10MB
-                }
-                if ($field->type === 'number')
-                    $rule[] = 'numeric';
-                if ($field->type === 'text' || $field->type === 'textarea')
-                    $rule[] = 'string';
-                if ($field->type === 'url')
-                    $rule[] = 'url';
-                if ($field->type === 'date')
-                    $rule[] = 'date';
+            $settings = $field->settings ?? [];
+            $rule = [];
 
-                $rules['fields.' . $field->name] = $rule;
+            // Base Rule
+            if ($field->required) {
+                $rule[] = 'required';
             } else {
-                $rules['fields.' . $field->name] = ['nullable'];
+                $rule[] = 'nullable';
             }
+
+            // Type-specific rules
+            if ($field->type === 'file') {
+                $rule[] = 'file';
+                $rule[] = 'max:' . env('MAX_UPLOAD_SIZE', 10240);
+            } elseif ($field->type === 'url') {
+                $rule[] = 'url';
+            } elseif ($field->type === 'date') {
+                $rule[] = 'date';
+            } elseif ($field->type === 'email') {
+                $rule[] = 'email';
+            } elseif ($field->type === 'phone') {
+                $rule[] = 'regex:/^\+\d{1,4}\s[0-9-]{6,20}$/';
+            } elseif ($field->type === 'checkbox') {
+                $rule[] = 'array';
+                if (!empty($settings['multipleSelection'])) {
+                    $selectionType = $settings['selectionType'] ?? 'unlimited';
+                    if ($selectionType === 'exact' && !empty($settings['exactNumber'])) {
+                        $rule[] = 'size:' . $settings['exactNumber'];
+                    } elseif ($selectionType === 'range') {
+                        if (!empty($settings['rangeMin']))
+                            $rule[] = 'min:' . $settings['rangeMin'];
+                        if (!empty($settings['rangeMax']))
+                            $rule[] = 'max:' . $settings['rangeMax'];
+                    }
+                }
+            } elseif (in_array($field->type, ['text', 'textarea'])) {
+                $rule[] = 'string';
+                if (!empty($settings['minLength']))
+                    $rule[] = 'min:' . $settings['minLength'];
+                if (!empty($settings['maxLength']))
+                    $rule[] = 'max:' . $settings['maxLength'];
+            } elseif ($field->type === 'number') {
+                $rule[] = 'numeric';
+                if (isset($settings['minNumber']))
+                    $rule[] = 'min:' . $settings['minNumber'];
+                if (isset($settings['maxNumber']))
+                    $rule[] = 'max:' . $settings['maxNumber'];
+            } else {
+                $rule[] = 'string';
+            }
+
+            $rules['fields.' . $field->name] = $rule;
         }
 
         $request->validate($rules);
@@ -288,8 +352,88 @@ class SubmissionController extends Controller
             'user' // The submitter
         ]);
 
+        // Convert to array and merge settings manually to ensure they persist through JSON serialization
+        $submissionArray = $submission->toArray();
+        if (isset($submissionArray['form']['fields'])) {
+            $submissionArray['form']['fields'] = $submission->form->fields->map(function ($field) {
+                $fieldArray = $field->toArray();
+                if (!empty($field->settings)) {
+                    return array_merge($fieldArray, $field->settings);
+                }
+                return $fieldArray;
+            })->all();
+        }
+
         return Inertia::render('User/Submissions/Show', [
-            'submission' => $submission,
+            'submission' => $submissionArray,
+        ]);
+    }
+
+    /**
+     * Download or stream a file from Google Drive.
+     */
+    public function downloadFile(Submission $submission, \App\Models\SubmissionValue $value)
+    {
+        // Authorization: Access only if owner or approver
+        $user = auth()->user();
+        if ($submission->user_id !== $user->id) {
+            $isApprover = $submission->approvals()->where('user_id', $user->id)->exists();
+            if (!$isApprover && $user->role_id !== 1) { // 1 is superadmin usually
+                abort(403, 'Unauthorized access to this file.');
+            }
+        }
+
+        // Verify the value belongs to the submission
+        if ($value->submission_id !== $submission->id) {
+            abort(404);
+        }
+
+        $path = $value->value;
+
+        if (!\Illuminate\Support\Facades\Storage::disk('google')->exists($path)) {
+            abort(404, 'File not found on Google Drive.');
+        }
+
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $storage */
+        $storage = \Illuminate\Support\Facades\Storage::disk('google');
+        return $storage->response($path);
+    }
+
+    /**
+     * View a file within the app layout.
+     */
+    public function viewFile(Submission $submission, \App\Models\SubmissionValue $value, $filename = null)
+    {
+        // Authorization: Access only if owner or approver
+        $user = auth()->user();
+        if ($submission->user_id !== $user->id) {
+            $isApprover = $submission->approvals()->where('user_id', $user->id)->exists();
+            if (!$isApprover && $user->role_id !== 1) {
+                abort(403, 'Unauthorized access to this file.');
+            }
+        }
+
+        // Verify the value belongs to the submission
+        if ($value->submission_id !== $submission->id) {
+            abort(404);
+        }
+
+        $path = $value->value;
+
+        if (!\Illuminate\Support\Facades\Storage::disk('google')->exists($path)) {
+            abort(404, 'File not found on Google Drive.');
+        }
+
+        $fileName = $filename ?? basename($path);
+        $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+        $isImage = in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg']);
+        $isPdf = $extension === 'pdf';
+
+        return Inertia::render('User/Submissions/FileViewer', [
+            'submission' => $submission->load('form'),
+            'fileUrl' => route('submissions.download', [$submission->id, $value->id]),
+            'fileName' => $fileName,
+            'fileType' => $isImage ? 'image' : ($isPdf ? 'pdf' : 'other'),
         ]);
     }
 

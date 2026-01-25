@@ -90,7 +90,7 @@ export function NavUser({
                             </DropdownMenuItem>
                         </DropdownMenuGroup>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem asChild>
+                        <DropdownMenuItem asChild className="focus:bg-destructive/10 focus:text-destructive">
                             <Link href={route('logout')} method="post" as="button" className="w-full cursor-pointer text-left">
                                 <LogOut className="mr-2 h-4 w-4" />
                                 Log out

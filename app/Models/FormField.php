@@ -16,11 +16,13 @@ class FormField extends Model
         'type',
         'options',
         'order',
-        'required'
+        'required',
+        'settings'
     ];
 
     protected $casts = [
         'options' => 'array',
+        'settings' => 'array',
         'required' => 'boolean',
     ];
 

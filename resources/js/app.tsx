@@ -20,7 +20,7 @@ createInertiaApp({
         root.render(<App {...props} />);
     },
     progress: {
-        color: '#6366f1', // Indigo-500 for consistent branding
+        color: '#826f4f', // Brand Gold
         showSpinner: true,
     },
 });

@@ -24,9 +24,18 @@ import {
   Store,
   TrendingUp,
   Users,
+  FileText,
 } from "lucide-react";
 import { Logo } from "./logo";
-import type { Route } from "./nav-main";
+
+export interface Route {
+  id: string;
+  title: string;
+  icon: React.ReactNode;
+  link: string;
+  restricted?: boolean;
+}
+
 import DashboardNavigation from "./nav-main";
 import { NotificationsPopover } from "./nav-notifications";
 
@@ -62,10 +71,24 @@ const dashboardRoutes: Route[] = [
     link: route('dashboard'),
   },
   {
+    id: "user-forms",
+    title: "Forms",
+    icon: <FileText className="size-4" />,
+    link: route('user.forms.index'),
+  },
+  {
     id: "forms",
     title: "Manage Forms",
     icon: <Package2 className="size-4" />,
     link: route('admin.forms.index'),
+    restricted: true,
+  },
+  {
+    id: "users",
+    title: "Manage Users",
+    icon: <Users className="size-4" />,
+    link: route('admin.users.index'),
+    restricted: true, // Custom flag to handle in render
   },
   {
     id: "settings",
@@ -98,12 +121,7 @@ export function DashboardSidebar({ user }: { user: any }) {
         )}
       >
         <a href="#" className="flex items-center gap-2">
-          <Logo className="h-8 w-8" />
-          {!isCollapsed && (
-            <span className="font-semibold text-black dark:text-white">
-              Acme
-            </span>
-          )}
+          <img src="/img/logo/logo-thi.svg" alt="App Logo" className={cn("object-contain", isCollapsed ? "h-8 w-8" : "h-8")} />
         </a>
 
         <div
@@ -116,7 +134,9 @@ export function DashboardSidebar({ user }: { user: any }) {
         </div>
       </SidebarHeader>
       <SidebarContent className="gap-4 px-2 py-4">
-        <DashboardNavigation routes={dashboardRoutes} />
+        <DashboardNavigation routes={dashboardRoutes.filter(route =>
+          !route.restricted || (user?.role_id === 1)
+        )} />
       </SidebarContent>
       <SidebarFooter className="px-2">
         <NavUser user={user} />

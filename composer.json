@@ -15,6 +15,7 @@
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^2.10.1",
         "masbug/flysystem-google-drive-ext": "^2.4",
+        "postare/blade-mdi": "^1.1",
         "tightenco/ziggy": "^2.0"
     },
     "require-dev": {

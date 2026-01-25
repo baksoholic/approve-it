@@ -31,7 +31,7 @@ export function NotificationsPopover({
         <Button
           variant="ghost"
           size="icon"
-          className="rounded-full"
+          className="rounded-full hover:bg-success/10 hover:text-success-text transition-colors"
           aria-label="Open notifications"
         >
           <BellIcon className="size-5" />

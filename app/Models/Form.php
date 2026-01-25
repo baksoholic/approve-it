@@ -6,11 +6,24 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+use Illuminate\Database\Eloquent\MassPrunable;
+
 class Form extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, SoftDeletes, MassPrunable;
 
-    protected $fillable = ['name', 'description', 'approval_type'];
+    protected $fillable = ['name', 'description', 'approval_type', 'is_active'];
+    protected $casts = [
+        'is_active' => 'boolean',
+    ];
+
+    /**
+     * Get the prunable model query.
+     */
+    public function prunable()
+    {
+        return static::where('deleted_at', '<=', now()->subDays(30));
+    }
 
     public function fields()
     {

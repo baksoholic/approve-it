@@ -1,65 +1,80 @@
-import { Link } from '@inertiajs/react';
-import { Button } from '@/Components/ui/button';
-import { cn } from '@/lib/utils';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+    Pagination as PaginationRoot,
+    PaginationContent,
+    PaginationItem,
+    PaginationLink,
+    PaginationNext,
+    PaginationPrevious,
+    PaginationEllipsis,
+} from "@/Components/ui/pagination"
 
-interface PaginationLink {
+interface PaginationLinkType {
     url: string | null;
     label: string;
     active: boolean;
 }
 
 interface PaginationProps {
-    links: PaginationLink[];
+    links: PaginationLinkType[];
 }
 
 export default function Pagination({ links }: PaginationProps) {
-    // If there is only one page, don't show pagination
     if (links.length <= 3) return null;
 
+    const prevLink = links[0];
+    const nextLink = links[links.length - 1];
+    const pageLinks = links.slice(1, -1);
+
     return (
-        <div className="flex flex-wrap justify-center gap-2 mt-6">
-            {links.map((link, index) => {
-                // Decode HTML entities (like &laquo;)
-                const label = link.label
-                    .replace('&laquo; Previous', '')
-                    .replace('Next &raquo;', '')
-                    .trim();
+        <PaginationRoot className="mt-6">
+            <PaginationContent>
+                {/* Previous Button */}
+                <PaginationItem>
+                    {prevLink.url ? (
+                        <PaginationPrevious href={prevLink.url} preserveScroll preserveState />
+                    ) : (
+                        <PaginationPrevious href="#" className="pointer-events-none opacity-50" />
+                    )}
+                </PaginationItem>
 
-                const isPrev = link.label.includes('Previous');
-                const isNext = link.label.includes('Next');
+                {/* Numbered Links */}
+                {pageLinks.map((link, index) => {
+                    const label = link.label.replace('&laquo;', '').replace('&raquo;', '').trim();
 
-                if (link.url === null) {
+                    // Handle ellipsis "..."
+                    if (label === '...') {
+                        return (
+                            <PaginationItem key={index}>
+                                <PaginationEllipsis />
+                            </PaginationItem>
+                        );
+                    }
+
                     return (
-                        <Button
-                            key={index}
-                            variant="outline"
-                            size="icon"
-                            disabled
-                            className="bg-muted text-muted-foreground opacity-50"
-                        >
-                            {isPrev ? <ChevronLeft className="h-4 w-4" /> : isNext ? <ChevronRight className="h-4 w-4" /> : label}
-                        </Button>
+                        <PaginationItem key={index}>
+                            <PaginationLink
+                                href={link.url || '#'}
+                                isActive={link.active}
+                                preserveScroll
+                                preserveState
+                                className={!link.url ? 'pointer-events-none opacity-50' : ''}
+                            >
+                                {label}
+                            </PaginationLink>
+                        </PaginationItem>
                     );
-                }
+                })}
 
-                return (
-                    <Button
-                        key={index}
-                        variant={link.active ? "default" : "outline"}
-                        size={isPrev || isNext ? "icon" : "default"}
-                        className={cn(
-                            link.active && "bg-primary text-primary-foreground hover:bg-primary/90",
-                            !isPrev && !isNext && "min-w-[40px]"
-                        )}
-                        asChild
-                    >
-                        <Link href={link.url} preserveScroll preserveState>
-                            {isPrev ? <ChevronLeft className="h-4 w-4" /> : isNext ? <ChevronRight className="h-4 w-4" /> : label}
-                        </Link>
-                    </Button>
-                );
-            })}
-        </div>
+                {/* Next Button */}
+                <PaginationItem>
+                    {nextLink.url ? (
+                        <PaginationNext href={nextLink.url} preserveScroll preserveState />
+                    ) : (
+                        <PaginationNext href="#" className="pointer-events-none opacity-50" />
+                    )}
+                </PaginationItem>
+            </PaginationContent>
+        </PaginationRoot>
     );
 }
+

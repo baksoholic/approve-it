@@ -1,0 +1,95 @@
+export interface FormField {
+    id: number;
+    name: string;
+    label: string;
+    description?: string;
+    type: 'text' | 'number' | 'checkbox' | 'file' | 'textarea' | 'url' | 'email' | 'phone' | 'datetime' | 'daterange';
+    required: boolean;
+    options: string[];
+    order: number;
+    // Multiple Select settings
+    multipleSelection?: boolean;
+    selectionType?: 'unlimited' | 'exact' | 'range';
+    exactNumber?: number;
+    rangeMin?: number;
+    rangeMax?: number;
+    randomize?: boolean;
+    hasOtherOption?: boolean;
+    // Text and Number validation settings
+    minLength?: number;
+    maxLength?: number;
+    minNumber?: number;
+    maxNumber?: number;
+    showTime?: boolean;
+    dateFormat?: string;
+    phoneCode?: string;
+}
+
+export interface Form {
+    id: number;
+    name: string;
+    description?: string;
+    created_at?: string;
+    updated_at?: string;
+}
+
+export interface FormWithFields extends Form {
+    fields: FormField[];
+}
+
+export interface Submission {
+    id: number;
+    created_at: string;
+    status: 'pending' | 'approved' | 'rejected';
+    form: Form;
+    approvals: any[]; // Define Approval type strictly if possible
+    user?: { id: number; name: string; email: string };
+    current_step?: number;
+}
+
+export interface SubmissionValue {
+    id: number;
+    form_field_id: number;
+    value: string; // JSON string or simple value
+    field: FormField;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface Approval {
+    id: number;
+    user: { id: number; name: string; email: string };
+    status: 'pending' | 'approved' | 'rejected';
+    note?: string;
+    order: number;
+    updated_at: string;
+}
+
+export interface ActivityLog {
+    id: number;
+    user: { id: number; name: string; email?: string };
+    action: string;
+    description: string;
+    created_at: string;
+}
+
+export interface SubmissionDetail extends Submission {
+    form: FormWithFields;
+    values: SubmissionValue[];
+    approvals: Approval[];
+    activity_logs: ActivityLog[];
+    user: { id: number; name: string; email: string };
+}
+
+export interface IncomingApproval {
+    id: number;
+    submission: {
+        id: number;
+        user: { name: string };
+        form: { name: string };
+        created_at: string;
+        values: { value: string; field: { label: string; type: string } }[];
+    };
+    status: 'pending' | 'approved' | 'rejected';
+    order: number;
+}

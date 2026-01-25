@@ -18,9 +18,16 @@ class AuthenticatedSessionController extends Controller
      */
     public function create(): Response
     {
+        $settings = \App\Models\Setting::whereIn('key', ['login_text', 'login_background_image'])
+            ->pluck('value', 'key');
+
         return Inertia::render('Auth/Login', [
             'canResetPassword' => Route::has('password.request'),
             'status' => session('status'),
+            'login_text' => $settings['login_text'] ?? null,
+            'login_bg' => isset($settings['login_background_image'])
+                ? \Illuminate\Support\Facades\Storage::url($settings['login_background_image'])
+                : null,
         ]);
     }
 

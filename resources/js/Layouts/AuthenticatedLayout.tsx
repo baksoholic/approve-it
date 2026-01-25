@@ -13,6 +13,7 @@ interface AuthenticatedProps {
     children: ReactNode;
     noPadding?: boolean;
     showSidebar?: boolean;
+    contentScrollable?: boolean;
 }
 
 export default function Authenticated({
@@ -20,6 +21,7 @@ export default function Authenticated({
     children,
     noPadding = false,
     showSidebar = true,
+    contentScrollable = true,
 }: AuthenticatedProps) {
     const { auth, flash, errors } = usePage<PageProps>().props;
     const user = auth.user;
@@ -43,7 +45,7 @@ export default function Authenticated({
     const mainContent = (
         <>
             {header !== false && (
-                <header className={cn("flex h-16 shrink-0 items-center gap-2 border-b px-4", !showSidebar && "bg-white")}>
+                <header className={cn("sticky top-0 z-50 flex h-16 shrink-0 items-center gap-2 border-b bg-white px-4")}>
                     {showSidebar && <SidebarTrigger className="-ml-1" />}
                     {showSidebar && <div className="w-px h-6 bg-gray-200 mx-2" />}
                     {header && typeof header !== 'boolean' && (
@@ -54,7 +56,7 @@ export default function Authenticated({
                 </header>
             )}
 
-            <main className={cn("flex-1 overflow-y-auto", noPadding ? "p-0" : "p-6")}>
+            <main className={cn("flex-1", contentScrollable ? "overflow-y-auto" : "overflow-hidden", noPadding ? "p-0" : "p-6")}>
                 {children}
             </main>
         </>
@@ -62,7 +64,7 @@ export default function Authenticated({
 
     if (!showSidebar) {
         return (
-            <div className="flex min-h-screen w-full flex-col bg-gray-50/50">
+            <div className="flex h-screen w-full flex-col bg-gray-50/50 overflow-hidden">
                 {mainContent}
                 <Toaster richColors />
             </div>

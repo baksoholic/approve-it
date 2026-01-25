@@ -11,7 +11,9 @@ return new class extends Migration {
     public function up(): void
     {
         // Using raw SQL because Schema builder doesn't support changing ENUM values easily
-        DB::statement("ALTER TABLE form_fields MODIFY COLUMN type ENUM('text', 'number', 'select', 'checkbox', 'file', 'url', 'date', 'textarea') NOT NULL");
+        if (DB::getDriverName() !== 'sqlite') {
+            DB::statement("ALTER TABLE form_fields MODIFY COLUMN type ENUM('text', 'number', 'select', 'checkbox', 'file', 'url', 'date', 'textarea') NOT NULL");
+        }
     }
 
     /**
@@ -20,6 +22,8 @@ return new class extends Migration {
     public function down(): void
     {
         // Reverting back to original types (Warning: Data loss if new types were used)
-        DB::statement("ALTER TABLE form_fields MODIFY COLUMN type ENUM('text', 'number', 'select', 'checkbox', 'file') NOT NULL");
+        if (DB::getDriverName() !== 'sqlite') {
+            DB::statement("ALTER TABLE form_fields MODIFY COLUMN type ENUM('text', 'number', 'select', 'checkbox', 'file') NOT NULL");
+        }
     }
 };

@@ -47,17 +47,32 @@ class FormController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'name' => 'nullable|string|max:255',
+            'name' => 'nullable|string|max:255|unique:forms,name',
             'description' => 'nullable|string',
             'approval_type' => 'required|in:sequential,parallel',
             'fields' => 'required|array|min:1',
             'fields.*.label' => 'required|string',
-            'fields.*.type' => 'required|in:text,number,select,checkbox,file,url,date,textarea',
+            'fields.*.type' => 'required|in:text,number,checkbox,file,url,date,textarea,email,phone,datetime,daterange',
             'fields.*.options' => 'nullable|array',
             'fields.*.required' => 'boolean',
+            'fields.*.multipleSelection' => 'nullable|boolean',
+            'fields.*.selectionType' => 'nullable|in:unlimited,exact,range',
+            'fields.*.exactNumber' => 'nullable|integer|min:1',
+            'fields.*.rangeMin' => 'nullable|integer|min:0',
+            'fields.*.rangeMax' => 'nullable|integer|min:1',
+            'fields.*.randomize' => 'nullable|boolean',
+            'fields.*.hasOtherOption' => 'nullable|boolean',
+            'fields.*.minLength' => 'nullable|integer|min:0',
+            'fields.*.maxLength' => 'nullable|integer|min:1',
+            'fields.*.minNumber' => 'nullable|numeric',
+            'fields.*.maxNumber' => 'nullable|numeric',
+            'fields.*.showTime' => 'nullable|boolean',
+            'fields.*.dateFormat' => 'nullable|string',
             'approvers' => 'required|array|min:1',
             'approvers.*.user_id' => 'required|exists:users,id',
             'approvers.*.order' => 'required|integer',
+        ], [
+            'name.unique' => 'Form with name "' . $request->name . '" already exists. Please choose a different name.',
         ]);
 
         $name = $request->name;
@@ -77,6 +92,26 @@ class FormController extends Controller
                 // Generate a simpler name/slug from label
                 $slug = \Illuminate\Support\Str::slug($fieldData['label']) . '_' . $index;
 
+                // Extract settings
+                $settings = [
+                    'multipleSelection' => $fieldData['multipleSelection'] ?? null,
+                    'selectionType' => $fieldData['selectionType'] ?? null,
+                    'exactNumber' => $fieldData['exactNumber'] ?? null,
+                    'rangeMin' => $fieldData['rangeMin'] ?? null,
+                    'rangeMax' => $fieldData['rangeMax'] ?? null,
+                    'randomize' => $fieldData['randomize'] ?? null,
+                    'hasOtherOption' => $fieldData['hasOtherOption'] ?? null,
+                    'minLength' => $fieldData['minLength'] ?? null,
+                    'maxLength' => $fieldData['maxLength'] ?? null,
+                    'minNumber' => $fieldData['minNumber'] ?? null,
+                    'maxNumber' => $fieldData['maxNumber'] ?? null,
+                    'showTime' => $fieldData['showTime'] ?? null,
+                    'dateFormat' => $fieldData['dateFormat'] ?? null,
+                ];
+
+                // Remove null values to keep JSON clean
+                $settings = array_filter($settings, fn($value) => !is_null($value));
+
                 $form->fields()->create([
                     'label' => $fieldData['label'],
                     'name' => $slug,
@@ -84,6 +119,7 @@ class FormController extends Controller
                     'options' => $fieldData['options'] ?? null,
                     'required' => $fieldData['required'] ?? false,
                     'order' => $index + 1,
+                    'settings' => !empty($settings) ? $settings : null,
                 ]);
             }
 
@@ -112,11 +148,25 @@ class FormController extends Controller
      */
     public function edit(Form $form)
     {
-        $form->load(['fields', 'approvers']);
+        $form->load(['fields', 'approvers.user']);
+
+        $form->load(['fields', 'approvers.user']);
+
+        // Convert to array and merge settings manually to ensure they persist through JSON serialization
+        $formData = $form->toArray();
+        $formData['fields'] = $form->fields->map(function ($field) {
+            $fieldArray = $field->toArray();
+            if (!empty($field->settings)) {
+                return array_merge($fieldArray, $field->settings);
+            }
+            return $fieldArray;
+        })->all();
 
         return Inertia::render('Admin/Forms/Builder', [
-            'form' => $form,
-            'users' => User::all(), // All users can be approvers
+            'form' => $formData,
+            'users' => User::whereDoesntHave('role', function ($query) {
+                $query->where('name', 'admin');
+            })->get(['id', 'name', 'email']), // Filter admins if needed
         ]);
     }
 
@@ -126,14 +176,31 @@ class FormController extends Controller
     public function update(Request $request, Form $form)
     {
         $request->validate([
-            'name' => 'nullable|string|max:255',
+            'name' => 'nullable|string|max:255|unique:forms,name,' . $form->id,
             'description' => 'nullable|string',
             'approval_type' => 'required|in:sequential,parallel',
             'fields' => 'required|array|min:1',
             'fields.*.label' => 'required|string',
-            'fields.*.type' => 'required|in:text,number,select,checkbox,file,url,date,textarea',
+            'fields.*.type' => 'required|in:text,number,checkbox,file,url,date,textarea,email,phone,datetime,daterange',
+            'fields.*.options' => 'nullable|array',
+            'fields.*.required' => 'boolean',
+            'fields.*.multipleSelection' => 'nullable|boolean',
+            'fields.*.selectionType' => 'nullable|in:unlimited,exact,range',
+            'fields.*.exactNumber' => 'nullable|integer|min:1',
+            'fields.*.rangeMin' => 'nullable|integer|min:0',
+            'fields.*.rangeMax' => 'nullable|integer|min:1',
+            'fields.*.randomize' => 'nullable|boolean',
+            'fields.*.hasOtherOption' => 'nullable|boolean',
+            'fields.*.minLength' => 'nullable|integer|min:0',
+            'fields.*.maxLength' => 'nullable|integer|min:1',
+            'fields.*.minNumber' => 'nullable|numeric',
+            'fields.*.maxNumber' => 'nullable|numeric',
+            'fields.*.showTime' => 'nullable|boolean',
+            'fields.*.dateFormat' => 'nullable|string',
             'approvers' => 'required|array|min:1',
             'approvers.*.user_id' => 'required|exists:users,id',
+        ], [
+            'name.unique' => 'Form with name "' . $request->name . '" already exists. Please choose a different name.',
         ]);
 
         $name = $request->name;
@@ -148,35 +215,85 @@ class FormController extends Controller
                 'approval_type' => $request->approval_type,
             ]);
 
-            // Sync Fields: Delete old, create new (simplest approach for now)
-            // Or careful sync needed. For prototype, delete all and recreate is destructive to existing submissions!
-            // BUT, if we edit a form, existing submissions might break.
-            // For now, let's just delete and recreate fields/approvers. 
-            // In a real app, we'd version forms or soft-delete fields.
+            // --- Synchronize Fields ---
+            $incomingFields = $request->fields;
+            $existingFieldIds = $form->fields()->pluck('id')->toArray();
+            $processedFieldIds = [];
 
-            $form->fields()->delete();
-            $form->approvers()->delete();
+            foreach ($incomingFields as $index => $fieldData) {
+                // Determine if it's an existing field
+                $fieldId = isset($fieldData['id']) && is_numeric($fieldData['id']) ? (int) $fieldData['id'] : null;
 
-            foreach ($request->fields as $index => $fieldData) {
-                // Generate a simpler name/slug from label
-                $slug = \Illuminate\Support\Str::slug($fieldData['label']) . '_' . $index;
+                // Extract settings
+                $settings = [
+                    'multipleSelection' => filter_var($fieldData['multipleSelection'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                    'selectionType' => $fieldData['selectionType'] ?? 'unlimited',
+                    'exactNumber' => isset($fieldData['exactNumber']) ? (int) $fieldData['exactNumber'] : null,
+                    'rangeMin' => isset($fieldData['rangeMin']) ? (int) $fieldData['rangeMin'] : null,
+                    'rangeMax' => isset($fieldData['rangeMax']) ? (int) $fieldData['rangeMax'] : null,
+                    'randomize' => filter_var($fieldData['randomize'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                    'hasOtherOption' => filter_var($fieldData['hasOtherOption'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                    'minLength' => isset($fieldData['minLength']) ? (int) $fieldData['minLength'] : null,
+                    'maxLength' => isset($fieldData['maxLength']) ? (int) $fieldData['maxLength'] : null,
+                    'minNumber' => isset($fieldData['minNumber']) ? (float) $fieldData['minNumber'] : null,
+                    'maxNumber' => isset($fieldData['maxNumber']) ? (float) $fieldData['maxNumber'] : null,
+                    'showTime' => filter_var($fieldData['showTime'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                    'dateFormat' => $fieldData['dateFormat'] ?? null,
+                ];
+                $settings = array_filter($settings, fn($value) => !is_null($value));
 
-                $form->fields()->create([
+                $fieldPayload = [
                     'label' => $fieldData['label'],
-                    'name' => $slug,
                     'type' => $fieldData['type'],
                     'options' => $fieldData['options'] ?? null,
                     'required' => $fieldData['required'] ?? false,
                     'order' => $index + 1,
-                ]);
+                    'settings' => !empty($settings) ? $settings : null,
+                ];
+
+                if ($fieldId && in_array($fieldId, $existingFieldIds)) {
+                    // Update existing
+                    $form->fields()->where('id', $fieldId)->update($fieldPayload);
+                    $processedFieldIds[] = $fieldId;
+                } else {
+                    // Create new
+                    // Generate a simpler name/slug from label
+                    $fieldPayload['name'] = \Illuminate\Support\Str::slug($fieldData['label']) . '_' . $index . '_' . time();
+                    $newField = $form->fields()->create($fieldPayload);
+                    $processedFieldIds[] = $newField->id;
+                }
             }
 
-            foreach ($request->approvers as $approverData) {
-                $form->approvers()->create([
+            // Delete fields not in the request
+            $form->fields()->whereNotIn('id', $processedFieldIds)->delete();
+
+            // --- Synchronize Approvers ---
+            $incomingApprovers = $request->approvers;
+            $existingApproverIds = $form->approvers()->pluck('id')->toArray();
+            $processedApproverIds = [];
+
+            foreach ($incomingApprovers as $index => $approverData) {
+                // Note: Frontend might not pass 'id' for approvers if not handled, 
+                // but let's assume we want to preserve order/settings if possible.
+                // For approvers, simple sync by user_id and order might be safer if ID is missing.
+                $approverId = isset($approverData['id']) && is_numeric($approverData['id']) ? (int) $approverData['id'] : null;
+
+                $approverPayload = [
                     'user_id' => $approverData['user_id'],
-                    'order' => $approverData['order'],
-                ]);
+                    'order' => $approverData['order'] ?? ($index + 1),
+                ];
+
+                if ($approverId && in_array($approverId, $existingApproverIds)) {
+                    $form->approvers()->where('id', $approverId)->update($approverPayload);
+                    $processedApproverIds[] = $approverId;
+                } else {
+                    $newApprover = $form->approvers()->create($approverPayload);
+                    $processedApproverIds[] = $newApprover->id;
+                }
             }
+
+            // Delete approvers not in the request
+            $form->approvers()->whereNotIn('id', $processedApproverIds)->delete();
         });
 
         return redirect()->route('admin.forms.index')->with('success', 'Form updated successfully.');
@@ -222,5 +339,14 @@ class FormController extends Controller
         $form = Form::withTrashed()->findOrFail($id);
         $form->forceDelete();
         return redirect()->route('admin.forms.index')->with('success', 'Form permanently deleted.');
+    }
+
+    public function toggleStatus(Form $form)
+    {
+        $form->update([
+            'is_active' => !$form->is_active
+        ]);
+
+        return redirect()->back()->with('success', 'Form status updated.');
     }
 }

@@ -1,556 +1,345 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, Link, useForm, router } from '@inertiajs/react'; // Add router
+import { Head, Link } from '@inertiajs/react';
 import { PageProps } from '@/types';
-import { useState, useCallback, useEffect } from 'react'; // Add hooks
 import { Button } from '@/Components/ui/button';
-import { Input } from '@/Components/ui/input';
-import { Label } from '@/Components/ui/label';
-import { Textarea } from '@/Components/ui/textarea';
-import { Badge } from '@/Components/ui/badge';
-import Pagination from '@/Components/Pagination'; // Import Pagination
 import {
     Card,
     CardContent,
     CardDescription,
-    CardFooter,
     CardHeader,
     CardTitle,
 } from '@/Components/ui/card';
-import {
-    Tabs,
-    TabsContent,
-    TabsList,
-    TabsTrigger,
-} from '@/Components/ui/tabs';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/Components/ui/dialog';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/Components/ui/select'; // Import Select
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from "@/Components/ui/tooltip";
-import { CheckCircle2, Clock, FileText, XCircle, Search, Filter, Eye, Check, X } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { debounce } from 'lodash'; // Use lodash debounce if available, or write custom
+import { Progress } from '@/Components/ui/progress';
+import { Activity, CheckCircle2, Clock, FileText, Plus, ChevronRight, Users, Layout, FileStack, ChevronDown, ChevronUp, HardDrive } from 'lucide-react';
+import { format } from 'date-fns';
+import { ActivityLog } from '@/types/forms';
+import { useState } from 'react';
+import { cn } from "@/lib/utils";
 
-interface PaginatedData<T> {
-    data: T[];
-    links: {
-        url: string | null;
-        label: string;
-        active: boolean;
-    }[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
+interface Stats {
+    // Shared / User Specific
+    pending_approvals?: number;
+    my_pending_submissions?: number;
+    my_total_submissions?: number;
+    my_approved_submissions?: number;
+    // Super Admin Specific
+    total_users?: number;
+    total_forms?: number;
+    total_submissions?: number;
+    global_pending_approvals?: number;
+}
+
+interface StorageQuota {
     total: number;
-    from: number;
-    to: number;
+    used: number;
+    percentage: number;
+    total_human: string;
+    used_human: string;
 }
 
-interface Form {
-    id: number;
-    name: string;
-    description: string;
+interface DashboardProps extends PageProps {
+    stats: Stats;
+    activities: ActivityLog[];
+    isSuperAdmin: boolean;
+    storage: StorageQuota | null;
 }
 
-interface Submission {
-    id: number;
-    created_at: string;
-    status: 'pending' | 'approved' | 'rejected';
-    form: Form;
-    approvals: any[];
-}
+export default function Dashboard({ auth, stats, activities = [], isSuperAdmin, storage }: DashboardProps) {
+    const [showAllActivities, setShowAllActivities] = useState(false);
+    const INITIAL_ACTIVITY_COUNT = 5;
+    const visibleActivities = showAllActivities ? activities : activities.slice(0, INITIAL_ACTIVITY_COUNT);
 
-interface IncomingApproval {
-    id: number;
-    submission: {
-        id: number;
-        user: { name: string };
-        form: { name: string };
-        created_at: string;
-        values: { value: string; field: { label: string; type: string } }[];
-    };
-}
+    // Regular User Cards
+    const userStatCards = [
+        {
+            title: "Pending Approvals",
+            value: stats.pending_approvals || 0,
+            description: "Documents waiting for your review",
+            icon: Clock,
+            className: "text-warning",
+            bgClassName: "bg-warning/10",
+        },
+        {
+            title: "My Active Requests",
+            value: stats.my_pending_submissions || 0,
+            description: "Your submissions in progress",
+            icon: Activity,
+            className: "text-primary",
+            bgClassName: "bg-primary/10",
+        },
+        {
+            title: "Approved Requests",
+            value: stats.my_approved_submissions || 0,
+            description: "Your completed submissions",
+            icon: CheckCircle2,
+            className: "text-success",
+            bgClassName: "bg-success/10",
+        },
+        {
+            title: "Total Requests",
+            value: stats.my_total_submissions || 0,
+            description: "All time submissions",
+            icon: FileText,
+            className: "text-info",
+            bgClassName: "bg-info/10",
+        },
+    ];
 
-interface FilterProps {
-    search?: string;
-    status?: string;
-    tab?: string;
-}
+    // Super Admin Cards
+    const adminStatCards = [
+        {
+            title: "Users",
+            value: stats.total_users || 0,
+            description: "Total registered users",
+            icon: Users,
+            className: "text-blue-600",
+            bgClassName: "bg-blue-50",
+        },
+        {
+            title: "Forms",
+            value: stats.total_forms || 0,
+            description: "Active templates",
+            icon: Layout,
+            className: "text-indigo-600",
+            bgClassName: "bg-indigo-50",
+        },
+        {
+            title: "Total Submissions",
+            value: stats.total_submissions || 0,
+            description: "All time records",
+            icon: FileStack,
+            className: "text-purple-600",
+            bgClassName: "bg-purple-50",
+        },
+        {
+            title: "Pending Reviews",
+            value: stats.global_pending_approvals || 0,
+            description: "Global waiting approval",
+            icon: Clock,
+            className: "text-orange-600",
+            bgClassName: "bg-orange-50",
+        },
+    ];
 
-export default function Dashboard({ auth, forms, mySubmissions, incomingApprovals, approvalHistory, filters }: PageProps<{
-    forms: Form[],
-    mySubmissions: PaginatedData<Submission>,
-    incomingApprovals: PaginatedData<IncomingApproval>,
-    approvalHistory: PaginatedData<any>, // Defining loosely for now, or could define interface
-    filters: FilterProps;
-}>) {
-    const [selectedApproval, setSelectedApproval] = useState<IncomingApproval | null>(null);
-    const { data, setData, patch, processing, reset } = useForm({
-        status: 'approved',
-        note: '',
-    });
-
-    // Control Tabs via URL
-    const [activeTab, setActiveTab] = useState(filters.tab || 'forms');
-    const [search, setSearch] = useState(filters.search || '');
-    const [statusFilter, setStatusFilter] = useState(filters.status || 'all');
-
-    // Debounce Search
-    // We cannot use lodash debounce easily inside component without useRef or useCallback properly
-    // Let's use a simple useEffect for debounce
-    useEffect(() => {
-        const timeoutId = setTimeout(() => {
-            if (search !== (filters.search || '')) {
-                router.get(route('dashboard'), {
-                    tab: activeTab,
-                    search: search,
-                    status: statusFilter
-                }, { preserveState: true, replace: true, preserveScroll: true });
-            }
-        }, 300);
-        return () => clearTimeout(timeoutId);
-    }, [search]);
-
-    // Handle Status Change
-    const handleStatusChange = (val: string) => {
-        setStatusFilter(val);
-        router.get(route('dashboard'), {
-            tab: activeTab,
-            search: search,
-            status: val
-        }, { preserveState: true, replace: true, preserveScroll: true });
-    };
-
-    // Handle Tab Change
-    const handleTabChange = (val: string) => {
-        setActiveTab(val);
-        // Reset filters when switching tabs? Maybe better UX to keep them separate but url structure is simple.
-        // Let's reset search/status when switching tabs for clarity
-        setSearch('');
-        setStatusFilter('all');
-
-        router.get(route('dashboard'), {
-            tab: val
-        }, { preserveState: true, replace: true, preserveScroll: true });
-    };
-
-    const openApprovalDialog = (approval: IncomingApproval, action: 'approved' | 'rejected') => {
-        setSelectedApproval(approval);
-        setData('status', action);
-        setData('note', '');
-    };
-
-    const closeApprovalDialog = () => {
-        setSelectedApproval(null);
-        reset();
-    };
-
-    const submitApproval = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!selectedApproval) return;
-
-        patch(route('submissions.update-status', selectedApproval.submission.id), {
-            onSuccess: () => closeApprovalDialog(),
-        });
-    };
+    const displayStats = isSuperAdmin ? adminStatCards : userStatCards;
 
     return (
         <AuthenticatedLayout
             header={<h2 className="font-semibold text-xl text-gray-800 leading-tight">Dashboard</h2>}
             showSidebar={true}
-            noPadding={true}
         >
             <Head title="Dashboard" />
 
-            <div className="flex-1 bg-slate-50/50 min-h-full">
-                <div className="max-w-7xl mx-auto p-6 md:p-8 space-y-8">
-                    <div className="flex items-center justify-between">
+            <div className="py-6 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+                <div className="space-y-8">
+                    {/* Welcome Section */}
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div>
-                            <p className="text-muted-foreground mt-1">Welcome back, manage your forms and tasks here.</p>
+                            <h1 className="text-3xl font-bold tracking-tight text-gray-900">Welcome back, {auth.user.name}</h1>
+                            <p className="text-muted-foreground mt-1">
+                                {isSuperAdmin
+                                    ? "System overview and recent platform activity."
+                                    : "Here's what's happening with your documents today."}
+                            </p>
                         </div>
+                        {!isSuperAdmin && (
+                            <div className="flex items-center gap-2">
+                                <Button asChild>
+                                    <Link href={route('user.forms.index')}>
+                                        <Plus className="mr-2 h-4 w-4" /> New Submission
+                                    </Link>
+                                </Button>
+                            </div>
+                        )}
                     </div>
 
-                    <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
-                        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                            <TabsList className="bg-white border w-auto inline-flex h-10 p-1 rounded-lg">
-                                <TabsTrigger value="forms" className="px-6 data-[state=active]:bg-slate-100 data-[state=active]:text-slate-900">Available Forms</TabsTrigger>
-                                <TabsTrigger value="my-submissions" className="px-6 data-[state=active]:bg-slate-100 data-[state=active]:text-slate-900">My Submissions</TabsTrigger>
-                                <TabsTrigger value="approvals" className="px-6 data-[state=active]:bg-slate-100 data-[state=active]:text-slate-900">
-                                    Incoming Approvals
-                                    {(incomingApprovals.total > 0) && (
-                                        <Badge variant="destructive" className="ml-2 h-5 w-5 p-0 flex items-center justify-center rounded-full text-[10px]">
-                                            {incomingApprovals.total}
-                                        </Badge>
-                                    )}
-                                </TabsTrigger>
-                                <TabsTrigger value="history" className="px-6 data-[state=active]:bg-slate-100 data-[state=active]:text-slate-900">History</TabsTrigger>
-                            </TabsList>
+                    {/* Stats Grid */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        {displayStats.map((stat, index) => (
+                            <Card key={index} className="border-slate-200 shadow-sm hover:shadow-md transition-shadow">
+                                <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+                                    <CardTitle className="text-sm font-medium text-muted-foreground">
+                                        {stat.title}
+                                    </CardTitle>
+                                    <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${stat.bgClassName} ${stat.className}`}>
+                                        <stat.icon className="h-4 w-4" />
+                                    </div>
+                                </CardHeader>
+                                <CardContent>
+                                    <div className="text-2xl font-bold">{stat.value}</div>
+                                    <p className="text-xs text-muted-foreground mt-1">{stat.description}</p>
+                                </CardContent>
+                            </Card>
+                        ))}
+                    </div>
 
-                            {/* Search and Filters Area */}
-                            <div className="flex items-center gap-2 w-full sm:w-auto">
-                                <div className="relative w-full sm:w-64">
-                                    <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                                    <Input
-                                        placeholder="Search..."
-                                        className="pl-9 bg-white"
-                                        value={search}
-                                        onChange={(e) => setSearch(e.target.value)}
-                                    />
-                                </div>
-                                {activeTab !== 'forms' && (
-                                    <Select value={statusFilter} onValueChange={handleStatusChange}>
-                                        <SelectTrigger className="w-[140px] bg-white">
-                                            <div className="flex items-center gap-2">
-                                                <Filter className="h-4 w-4 text-muted-foreground" />
-                                                <SelectValue placeholder="Status" />
+                    {/* Dashboard Content */}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        {/* LEFT COLUMN (2/3) */}
+                        <div className="lg:col-span-2 space-y-6">
+                            {isSuperAdmin ? (
+                                <Card>
+                                    <CardHeader className="pb-4">
+                                        <div className="flex items-center gap-2">
+                                            <Activity className="h-5 w-5 text-primary" />
+                                            <CardTitle>System Activity</CardTitle>
+                                        </div>
+                                        <CardDescription>Recent actions across the platform</CardDescription>
+                                    </CardHeader>
+                                    <CardContent>
+                                        <div className="space-y-6">
+                                            {activities.length > 0 ? (
+                                                <div className="relative border-l border-gray-200 ml-3 space-y-6">
+                                                    {visibleActivities.map((log) => (
+                                                        <div key={log.id} className="relative pl-6">
+                                                            <span className={`absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-white ${log.action === 'created' ? 'bg-blue-500' :
+                                                                log.action === 'approved' ? 'bg-green-500' :
+                                                                    log.action === 'rejected' ? 'bg-red-500' : 'bg-gray-400'
+                                                                }`} />
+                                                            <div className="flex flex-col gap-1">
+                                                                <div className="flex items-center justify-between">
+                                                                    <p className="text-sm font-medium text-gray-900">
+                                                                        {log.user?.name || "Unknown User"}
+                                                                    </p>
+                                                                    <span className="text-xs text-muted-foreground whitespace-nowrap">
+                                                                        {format(new Date(log.created_at), 'MMM d, h:mm a')}
+                                                                    </span>
+                                                                </div>
+                                                                <p className="text-sm text-gray-600">
+                                                                    {log.description}
+                                                                </p>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <div className="text-center py-8 text-gray-500 text-sm">
+                                                    No recent activity recorded.
+                                                </div>
+                                            )}
+
+                                            {activities.length > INITIAL_ACTIVITY_COUNT && (
+                                                <div className="pt-2 flex justify-center">
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        onClick={() => setShowAllActivities(!showAllActivities)}
+                                                        className="text-muted-foreground hover:text-primary"
+                                                    >
+                                                        {showAllActivities ? (
+                                                            <>
+                                                                Show Less <ChevronUp className="ml-2 h-4 w-4" />
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                See More <ChevronDown className="ml-2 h-4 w-4" />
+                                                            </>
+                                                        )}
+                                                    </Button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                            ) : (
+                                // Regular User Shortcuts
+                                <Card>
+                                    <CardHeader>
+                                        <CardTitle>Quick Actions</CardTitle>
+                                        <CardDescription>Common tasks you might want to perform.</CardDescription>
+                                    </CardHeader>
+                                    <CardContent className="grid gap-4">
+                                        <Link href={route('user.forms.index', { tab: 'forms' })} className="flex items-center justify-between p-4 rounded-lg border hover:bg-slate-50 transition-colors group">
+                                            <div className="flex items-center gap-4">
+                                                <div className="h-10 w-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                                                    <Plus className="h-5 w-5" />
+                                                </div>
+                                                <div>
+                                                    <h4 className="font-medium">Create New Request</h4>
+                                                    <p className="text-sm text-muted-foreground">Browse available forms and submit</p>
+                                                </div>
                                             </div>
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="all">All Status</SelectItem>
-                                            <SelectItem value="pending">Pending</SelectItem>
-                                            <SelectItem value="approved">Approved</SelectItem>
-                                            <SelectItem value="rejected">Rejected</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                )}
-                            </div>
+                                            <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
+                                        </Link>
+
+                                        <Link href={route('user.forms.index', { tab: 'approvals' })} className="flex items-center justify-between p-4 rounded-lg border hover:bg-slate-50 transition-colors group">
+                                            <div className="flex items-center gap-4">
+                                                <div className="h-10 w-10 rounded-lg bg-warning/10 text-warning flex items-center justify-center">
+                                                    <CheckCircle2 className="h-5 w-5" />
+                                                </div>
+                                                <div>
+                                                    <h4 className="font-medium">Review Pending Approvals</h4>
+                                                    <p className="text-sm text-muted-foreground">Check documents waiting for you</p>
+                                                </div>
+                                            </div>
+                                            <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
+                                        </Link>
+                                    </CardContent>
+                                </Card>
+                            )}
                         </div>
 
-                        {/* --- Tab: Available Forms --- */}
-                        <TabsContent value="forms" className="space-y-4 outline-none">
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                                {forms.map(form => (
-                                    <Card key={form.id} className="group hover:shadow-md transition-all duration-200 border-slate-200">
-                                        <CardHeader>
-                                            <div className="h-10 w-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center mb-3 group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                                                <FileText className="h-5 w-5" />
+                        {/* RIGHT COLUMN (1/3) */}
+                        <div className="lg:col-span-1 space-y-6">
+                            {isSuperAdmin && storage ? (
+                                <Card>
+                                    <CardHeader>
+                                        <div className="flex items-center gap-2">
+                                            <svg
+                                                viewBox="0 0 24 24"
+                                                className="h-5 w-5 text-primary fill-current"
+                                                xmlns="http://www.w3.org/2000/svg"
+                                            >
+                                                <path d="M7.71,3.5L1.15,15L4.58,21L11.13,9.5M9.73,15L6.3,21H19.42L22.85,15M22.28,14L15.42,2H8.58L8.57,2L15.43,14H22.28Z" />
+                                            </svg>
+                                            <CardTitle>Google Drive Storage</CardTitle>
+                                        </div>
+                                        <CardDescription>Estimated space available for uploads</CardDescription>
+                                    </CardHeader>
+                                    <CardContent className="space-y-4">
+                                        <div className="space-y-2">
+                                            <div className="flex justify-between text-sm">
+                                                <span className={cn(
+                                                    "font-medium",
+                                                    storage.percentage > 90 ? "text-destructive" :
+                                                        storage.percentage > 70 ? "text-yellow-600" : "text-foreground"
+                                                )}>
+                                                    Using {storage.percentage}%
+                                                </span>
+                                                <span className="text-muted-foreground">{storage.used_human} of {storage.total_human}</span>
                                             </div>
-                                            <CardTitle className="text-lg">{form.name}</CardTitle>
-                                            <CardDescription className="line-clamp-2">{form.description}</CardDescription>
-                                        </CardHeader>
-                                        <CardFooter>
-                                            <Button asChild className="w-full bg-slate-900 hover:bg-slate-800">
-                                                <Link href={route('forms.show', form.id)}>Start Application</Link>
+                                            <Progress
+                                                value={storage.percentage}
+                                                className="h-2"
+                                                indicatorClassName={cn(
+                                                    storage.percentage > 90 ? "bg-destructive" :
+                                                        storage.percentage > 70 ? "bg-yellow-500" : "bg-primary"
+                                                )}
+                                            />
+                                        </div>
+
+                                        <div className="pt-2">
+                                            <Button asChild variant="outline" size="sm" className="w-full">
+                                                <Link href={route('admin.settings.index')}>
+                                                    Manage Storage Credentials
+                                                </Link>
                                             </Button>
-                                        </CardFooter>
-                                    </Card>
-                                ))}
-                                {forms.length === 0 && (
-                                    <div className="col-span-full text-center py-12 text-muted-foreground bg-white rounded-xl border border-dashed">
-                                        No forms available matching your search.
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                            ) : (
+                                <Card className="flex items-center justify-center border-dashed bg-slate-50/50 min-h-[200px]">
+                                    <div className="text-center p-6">
+                                        <Activity className="h-10 w-10 text-muted-foreground mx-auto mb-3 opacity-50" />
+                                        <h3 className="font-medium text-muted-foreground"> {isSuperAdmin ? "System Health" : "Recent Activity"}</h3>
+                                        <p className="text-sm text-muted-foreground/80">Coming soon in next update</p>
                                     </div>
-                                )}
-                            </div>
-                        </TabsContent>
-
-                        {/* --- Tab: My Submissions --- */}
-                        <TabsContent value="my-submissions" className="space-y-4 outline-none">
-                            <Card>
-                                <CardHeader>
-                                    <CardTitle>Submission History</CardTitle>
-                                    <CardDescription>Track the status of your document requests.</CardDescription>
-                                </CardHeader>
-                                <CardContent className="p-0">
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-sm">
-                                            <thead>
-                                                <tr className="border-b bg-slate-50/50 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                                                    <th className="px-6 py-4">Form</th>
-                                                    <th className="px-6 py-4">Date</th>
-                                                    <th className="px-6 py-4">Status</th>
-                                                    <th className="px-6 py-4">Approval Chain</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-slate-100">
-                                                {mySubmissions.data.map(sub => (
-                                                    <tr key={sub.id} className="hover:bg-slate-50/30 transition-colors">
-                                                        <td className="px-6 py-4 font-medium text-slate-900">
-                                                            <Link href={route('submissions.show', sub.id)} className="hover:underline text-blue-600">
-                                                                {sub.form.name}
-                                                            </Link>
-                                                        </td>
-                                                        <td className="px-6 py-4 text-slate-500">{new Date(sub.created_at).toLocaleDateString()}</td>
-                                                        <td className="px-6 py-4">
-                                                            <Badge variant={
-                                                                sub.status === 'approved' ? 'default' :
-                                                                    sub.status === 'rejected' ? 'destructive' : 'secondary'
-                                                            } className={cn(
-                                                                "capitalize shadow-none font-normal",
-                                                                sub.status === 'approved' && "bg-emerald-100 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-700",
-                                                                sub.status === 'rejected' && "bg-red-100 text-red-700 hover:bg-red-100 hover:text-red-700",
-                                                                sub.status === 'pending' && "bg-amber-100 text-amber-700 hover:bg-amber-100 hover:text-amber-700"
-                                                            )}>
-                                                                {sub.status === 'approved' && <CheckCircle2 className="mr-1 h-3 w-3" />}
-                                                                {sub.status === 'rejected' && <XCircle className="mr-1 h-3 w-3" />}
-                                                                {sub.status === 'pending' && <Clock className="mr-1 h-3 w-3" />}
-                                                                {sub.status}
-                                                            </Badge>
-                                                        </td>
-                                                        <td className="px-6 py-4">
-                                                            <div className="flex items-center gap-1.5 flex-wrap">
-                                                                {sub.approvals.map((app: any, idx: number) => (
-                                                                    <div key={idx} className="group relative">
-                                                                        <div className={cn(
-                                                                            "h-2 w-8 rounded-full transition-all",
-                                                                            app.status === 'approved' ? "bg-emerald-500" :
-                                                                                app.status === 'rejected' ? "bg-red-500" : "bg-slate-200"
-                                                                        )} />
-                                                                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block z-10 w-max bg-black text-white text-[10px] px-2 py-1 rounded">
-                                                                            {app.user.name}: {app.status}
-                                                                        </div>
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                                {mySubmissions.data.length === 0 && (
-                                                    <tr>
-                                                        <td colSpan={4} className="px-6 py-12 text-center text-muted-foreground text-sm">
-                                                            No submissions found.
-                                                        </td>
-                                                    </tr>
-                                                )}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </CardContent>
-                                <CardFooter className="border-t p-4 flex justify-center">
-                                    <Pagination links={mySubmissions.links} />
-                                </CardFooter>
-                            </Card>
-                        </TabsContent>
-
-                        {/* --- Tab: Incoming Approvals --- */}
-                        <TabsContent value="approvals" className="space-y-4 outline-none">
-                            <Card>
-                                <CardHeader>
-                                    <CardTitle>Incoming Approvals</CardTitle>
-                                    <CardDescription>Documents requiring your review and approval.</CardDescription>
-                                </CardHeader>
-                                <CardContent className="p-0">
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-sm">
-                                            <thead>
-                                                <tr className="border-b bg-slate-50/50 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                                                    <th className="px-6 py-4">Form</th>
-                                                    <th className="px-6 py-4">Submitter</th>
-                                                    <th className="px-6 py-4">Date</th>
-                                                    <th className="pl-6 pr-8 py-4 text-right">Actions</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-slate-100">
-                                                {incomingApprovals.data.map((approval) => (
-                                                    <tr key={approval.id} className="hover:bg-slate-50/30 transition-colors">
-                                                        <td className="px-6 py-4 font-medium text-slate-900">
-                                                            <div className="flex items-center gap-2">
-                                                                <Link href={route('submissions.show', approval.submission.id)} className="hover:underline text-blue-600">
-                                                                    {approval.submission.form.name}
-                                                                </Link>
-                                                                <Badge variant="outline" className="text-muted-foreground font-normal text-[10px]">
-                                                                    #{approval.submission.id}
-                                                                </Badge>
-                                                            </div>
-                                                        </td>
-                                                        <td className="px-6 py-4 text-slate-600">
-                                                            {approval.submission.user.name}
-                                                        </td>
-                                                        <td className="px-6 py-4 text-slate-500">
-                                                            {new Date(approval.submission.created_at).toLocaleString()}
-                                                        </td>
-                                                        <td className="pl-6 pr-8 py-4 text-right">
-                                                            <div className="flex justify-end">
-                                                                <div className="flex items-center rounded-md border bg-white shadow-sm">
-                                                                    <TooltipProvider>
-                                                                        <Tooltip>
-                                                                            <TooltipTrigger asChild>
-                                                                                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-none rounded-l-md border-r hover:bg-slate-50 text-slate-500" asChild>
-                                                                                    <Link href={route('submissions.show', approval.submission.id)}>
-                                                                                        <Eye className="h-4 w-4" />
-                                                                                    </Link>
-                                                                                </Button>
-                                                                            </TooltipTrigger>
-                                                                            <TooltipContent>
-                                                                                <p>View Details</p>
-                                                                            </TooltipContent>
-                                                                        </Tooltip>
-                                                                    </TooltipProvider>
-
-                                                                    <TooltipProvider>
-                                                                        <Tooltip>
-                                                                            <TooltipTrigger asChild>
-                                                                                <Button variant="ghost" size="icon"
-                                                                                    className="h-8 w-8 rounded-none border-r hover:bg-red-50 text-red-500 hover:text-red-600"
-                                                                                    onClick={() => openApprovalDialog(approval, 'rejected')}
-                                                                                >
-                                                                                    <X className="h-4 w-4" />
-                                                                                </Button>
-                                                                            </TooltipTrigger>
-                                                                            <TooltipContent>
-                                                                                <p>Reject</p>
-                                                                            </TooltipContent>
-                                                                        </Tooltip>
-                                                                    </TooltipProvider>
-
-                                                                    <TooltipProvider>
-                                                                        <Tooltip>
-                                                                            <TooltipTrigger asChild>
-                                                                                <Button variant="ghost" size="icon"
-                                                                                    className="h-8 w-8 rounded-none rounded-r-md hover:bg-emerald-50 text-emerald-500 hover:text-emerald-600"
-                                                                                    onClick={() => openApprovalDialog(approval, 'approved')}
-                                                                                >
-                                                                                    <Check className="h-4 w-4" />
-                                                                                </Button>
-                                                                            </TooltipTrigger>
-                                                                            <TooltipContent>
-                                                                                <p>Approve</p>
-                                                                            </TooltipContent>
-                                                                        </Tooltip>
-                                                                    </TooltipProvider>
-                                                                </div>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                                {incomingApprovals.data.length === 0 && (
-                                                    <tr>
-                                                        <td colSpan={4} className="px-6 py-12 text-center text-muted-foreground text-sm">
-                                                            No pending approvals found.
-                                                        </td>
-                                                    </tr>
-                                                )}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </CardContent>
-                                <CardFooter className="border-t p-4 flex justify-center">
-                                    <Pagination links={incomingApprovals.links} />
-                                </CardFooter>
-                            </Card>
-                        </TabsContent>
-
-                        {/* --- Tab: Approval History --- */}
-                        <TabsContent value="history" className="space-y-4 outline-none">
-                            <Card>
-                                <CardHeader>
-                                    <CardTitle>Approval History</CardTitle>
-                                    <CardDescription>Records of documents you have approved or rejected.</CardDescription>
-                                </CardHeader>
-                                <CardContent className="p-0">
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-sm">
-                                            <thead>
-                                                <tr className="border-b bg-slate-50/50 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                                                    <th className="px-6 py-4">Form</th>
-                                                    <th className="px-6 py-4">Submitter</th>
-                                                    <th className="px-6 py-4">Action Date</th>
-                                                    <th className="px-6 py-4">Your Action</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-slate-100">
-                                                {approvalHistory.data.map((history: any) => (
-                                                    <tr key={history.id} className="hover:bg-slate-50/30 transition-colors">
-                                                        <td className="px-6 py-4 font-medium text-slate-900">
-                                                            <Link href={route('submissions.show', history.submission.id)} className="hover:underline text-blue-600">
-                                                                {history.submission.form.name}
-                                                            </Link>
-                                                            <div className="text-xs text-slate-500 mt-0.5">#{history.submission.id}</div>
-                                                        </td>
-                                                        <td className="px-6 py-4 text-slate-600">
-                                                            {history.submission.user.name}
-                                                        </td>
-                                                        <td className="px-6 py-4 text-slate-500">
-                                                            {new Date(history.updated_at).toLocaleString()}
-                                                        </td>
-                                                        <td className="px-6 py-4">
-                                                            <Badge variant={history.status === 'approved' ? 'default' : 'destructive'}
-                                                                className={cn(
-                                                                    "capitalize shadow-none font-normal",
-                                                                    history.status === 'approved' && "bg-emerald-100 text-emerald-700 hover:bg-emerald-100",
-                                                                    history.status === 'rejected' && "bg-red-100 text-red-700 hover:bg-red-100"
-                                                                )}>
-                                                                {history.status === 'approved' ? (
-                                                                    <CheckCircle2 className="mr-1 h-3 w-3" />
-                                                                ) : (
-                                                                    <XCircle className="mr-1 h-3 w-3" />
-                                                                )}
-                                                                {history.status}
-                                                            </Badge>
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                                {approvalHistory.data.length === 0 && (
-                                                    <tr>
-                                                        <td colSpan={4} className="px-6 py-12 text-center text-muted-foreground text-sm">
-                                                            No history found.
-                                                        </td>
-                                                    </tr>
-                                                )}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </CardContent>
-                                <CardFooter className="border-t p-4 flex justify-center">
-                                    <Pagination links={approvalHistory.links} />
-                                </CardFooter>
-                            </Card>
-                        </TabsContent>
-                    </Tabs>
+                                </Card>
+                            )}
+                        </div>
+                    </div>
                 </div>
             </div>
-
-            {/* Approval Dialog */}
-            <Dialog open={!!selectedApproval} onOpenChange={(open) => !open && closeApprovalDialog()}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>{data.status === 'approved' ? 'Approve' : 'Reject'} Submission</DialogTitle>
-                        <DialogDescription>
-                            Are you sure you want to {data.status} this submission? You can add an optional note below.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <form onSubmit={submitApproval} className="space-y-4 py-4">
-                        <div className="space-y-2">
-                            <Label htmlFor="note">Note / Comment</Label>
-                            <Textarea
-                                id="note"
-                                value={data.note}
-                                onChange={(e) => setData('note', e.target.value)}
-                                placeholder="Add any improved remarks or rejection reasons..."
-                                className="min-h-[100px]"
-                            />
-                        </div>
-
-                        <DialogFooter>
-                            <Button type="button" variant="outline" onClick={closeApprovalDialog}>Cancel</Button>
-                            <Button
-                                type="submit"
-                                disabled={processing}
-                                variant={data.status === 'approved' ? 'default' : 'destructive'}
-                                className={data.status === 'approved' ? 'bg-emerald-600 hover:bg-emerald-700' : ''}
-                            >
-                                Confirm {data.status === 'approved' ? 'Approval' : 'Rejection'}
-                            </Button>
-                        </DialogFooter>
-                    </form>
-                </DialogContent>
-            </Dialog>
         </AuthenticatedLayout>
     );
 }
