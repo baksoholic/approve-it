@@ -205,9 +205,24 @@ export default function Dashboard({ auth, stats, activities = [], isSuperAdmin, 
                                                                         {format(new Date(log.created_at), 'MMM d, h:mm a')}
                                                                     </span>
                                                                 </div>
-                                                                <p className="text-sm text-gray-600">
-                                                                    {log.description}
-                                                                </p>
+                                                                <div className="text-sm text-gray-600">
+                                                                    {(() => {
+                                                                        const notePrefix = "Note: ";
+                                                                        if (log.description.includes(notePrefix) && (log.description.includes('<p>') || log.description.includes('<strong>'))) {
+                                                                            const parts = log.description.split(notePrefix);
+                                                                            return (
+                                                                                <>
+                                                                                    {parts[0]}{notePrefix}
+                                                                                    <div
+                                                                                        className="prose prose-sm max-w-none mt-1 bg-gray-50 p-2 rounded [&_p]:m-0"
+                                                                                        dangerouslySetInnerHTML={{ __html: parts.slice(1).join(notePrefix) }}
+                                                                                    />
+                                                                                </>
+                                                                            );
+                                                                        }
+                                                                        return log.description;
+                                                                    })()}
+                                                                </div>
                                                             </div>
                                                         </div>
                                                     ))}

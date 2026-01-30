@@ -8,6 +8,7 @@ interface FormNavigationProps {
     processing: boolean;
     onPrev: () => void;
     onNext: () => void;
+    submitLabel?: string;
 }
 
 export function FormNavigation({
@@ -17,6 +18,7 @@ export function FormNavigation({
     processing,
     onPrev,
     onNext,
+    submitLabel = 'Submit',
 }: FormNavigationProps) {
     return (
         <div className="border-t px-6 py-4 flex items-center justify-between bg-white">
@@ -37,15 +39,15 @@ export function FormNavigation({
                     <Button
                         type="submit"
                         disabled={processing}
-                        className="bg-blue-600 hover:bg-blue-700"
+                        className="bg-primary hover:bg-primary/90"
                     >
-                        {processing ? 'Submitting...' : 'Submit'}
+                        {processing ? 'Submitting...' : submitLabel}
                     </Button>
                 ) : (
                     <Button
                         type="button"
                         onClick={onNext}
-                        className="bg-blue-600 hover:bg-blue-700"
+                        className="bg-primary hover:bg-primary/90"
                     >
                         Next <ArrowRight className="ml-2 h-4 w-4" />
                     </Button>

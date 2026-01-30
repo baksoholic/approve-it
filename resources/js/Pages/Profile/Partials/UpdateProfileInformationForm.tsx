@@ -1,10 +1,11 @@
-import { Link, useForm, usePage } from '@inertiajs/react';
-import { FormEventHandler } from 'react';
+import { Link, useForm, usePage, router } from '@inertiajs/react';
+import { FormEventHandler, useState, useRef } from 'react';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Transition } from '@headlessui/react';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, AlertCircle } from 'lucide-react';
+import { OtpDialog } from '@/Components/OtpDialog';
 
 export default function UpdateProfileInformation({
     mustVerifyEmail,
@@ -16,24 +17,148 @@ export default function UpdateProfileInformation({
     className?: string;
 }) {
     const user = usePage().props.auth.user;
+    const [showOtpDialog, setShowOtpDialog] = useState(false);
+    const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+    const photoInput = useRef<HTMLInputElement>(null);
 
-    const { data, setData, patch, errors, processing, recentlySuccessful } =
+    const { data, setData, post, errors, processing, recentlySuccessful, clearErrors } =
         useForm({
+            _method: 'PATCH',
             name: user.name,
             email: user.email,
+            avatar: null as File | null,
+            otp_token: '',
         });
 
-    const submit: FormEventHandler = (e) => {
+    const emailChanged = data.email !== user.email;
+    const isDirty = data.name !== user.name || emailChanged || data.avatar !== null;
+
+    const handleSubmit: FormEventHandler = (e) => {
         e.preventDefault();
 
-        patch(route('profile.update'));
+        // If email is changing, require OTP verification
+        if (emailChanged) {
+            setShowOtpDialog(true);
+            return;
+        }
+
+        // If only name/avatar changed, submit directly
+        // Use post with _method: PATCH to support file uploads in Inertia
+        post(route('profile.update'), {
+            preserveScroll: true,
+            onSuccess: () => clearPhotoFileInput(),
+        });
     };
 
-    const isDirty = data.name !== user.name || data.email !== user.email;
+    const handleOtpVerified = (token: string) => {
+        // Use router.post with method spoofing for file upload support
+        router.post(route('profile.update'), {
+            _method: 'PATCH',
+            name: data.name,
+            email: data.email,
+            avatar: data.avatar,
+            otp_token: token,
+        });
+    };
+
+    const selectNewPhoto = () => {
+        photoInput.current?.click();
+    };
+
+    const updatePhotoPreview = () => {
+        const photo = photoInput.current?.files?.[0];
+
+        if (!photo) return;
+
+        setData('avatar', photo);
+
+        const reader = new FileReader();
+
+        reader.onload = (e) => {
+            if (e.target?.result as string) {
+                setPhotoPreview(e.target?.result as string);
+            }
+        };
+
+        reader.readAsDataURL(photo);
+    };
+
+    const clearPhotoFileInput = () => {
+        if (photoInput.current) {
+            photoInput.current.value = '';
+        }
+        setPhotoPreview(null);
+        setData('avatar', null);
+        clearErrors('avatar');
+    };
 
     return (
         <section className={className}>
-            <form onSubmit={submit} className="space-y-6">
+            <form onSubmit={handleSubmit} className="space-y-6">
+                {/* Profile Photo */}
+                <div className="col-span-6 sm:col-span-4">
+                    {/* Profile Photo File Input */}
+                    <input
+                        type="file"
+                        className="hidden"
+                        ref={photoInput}
+                        onChange={updatePhotoPreview}
+                    />
+
+                    <Label htmlFor="photo">Photo</Label>
+
+                    <div className="mt-2 flex items-center gap-x-3">
+                        {/* Current Profile Photo */}
+                        {!photoPreview && (
+                            <div className="h-20 w-20 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-800">
+                                {user.avatar ? (
+                                    <img
+                                        src={`/storage/${user.avatar}`}
+                                        alt={user.name}
+                                        className="h-full w-full object-cover"
+                                    />
+                                ) : (
+                                    <div className="h-full w-full flex items-center justify-center text-xl font-medium text-gray-500">
+                                        {user.name.charAt(0)}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* New Profile Photo Preview */}
+                        {photoPreview && (
+                            <div
+                                className="h-20 w-20 rounded-full bg-cover bg-no-repeat bg-center"
+                                style={{
+                                    backgroundImage: `url('${photoPreview}')`,
+                                }}
+                            />
+                        )}
+
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            className="mt-2 mr-2"
+                            onClick={selectNewPhoto}
+                        >
+                            Select A New Photo
+                        </Button>
+
+                        {photoPreview && (
+                            <Button
+                                type="button"
+                                variant="destructive" // ghost or destructive
+                                className="mt-2"
+                                onClick={clearPhotoFileInput}
+                            >
+                                Remove Photo
+                            </Button>
+                        )}
+                    </div>
+
+                    {errors.avatar && <p className="mt-2 text-sm text-red-600">{errors.avatar}</p>}
+                </div>
+
                 <div className="grid gap-2">
                     <Label htmlFor="name">Name</Label>
                     <Input
@@ -63,6 +188,15 @@ export default function UpdateProfileInformation({
                     />
                     {errors.email && (
                         <p className="text-sm font-medium text-destructive">{errors.email}</p>
+                    )}
+                    {errors.otp_token && (
+                        <p className="text-sm font-medium text-destructive">{errors.otp_token}</p>
+                    )}
+                    {emailChanged && (
+                        <p className="text-sm text-muted-foreground flex items-center gap-1.5">
+                            <AlertCircle className="h-4 w-4" />
+                            Changing your email requires verification via OTP.
+                        </p>
                     )}
                 </div>
 
@@ -107,6 +241,16 @@ export default function UpdateProfileInformation({
                     </Transition>
                 </div>
             </form>
+
+            {/* OTP Dialog for Email Change */}
+            <OtpDialog
+                open={showOtpDialog}
+                onOpenChange={setShowOtpDialog}
+                action="email_change"
+                payload={{ new_email: data.email }}
+                onVerified={handleOtpVerified}
+                email={user.email}
+            />
         </section>
     );
 }

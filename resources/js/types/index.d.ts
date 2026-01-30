@@ -11,6 +11,8 @@ export interface User {
     email_verified_at?: string;
     role?: Role;
     role_id?: number;
+    google_id?: string | null;
+    avatar?: string | null;
 }
 
 export type PageProps<
@@ -43,4 +45,15 @@ export interface PaginatedData<T> {
     total: number;
     from: number;
     to: number;
+}
+
+export interface Session {
+    agent: {
+        is_desktop: boolean;
+        platform: string;
+        browser: string;
+    };
+    ip_address: string;
+    is_current_device: boolean;
+    last_active: string;
 }

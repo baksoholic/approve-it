@@ -1,4 +1,4 @@
-import { useForm } from '@inertiajs/react';
+import { useForm, usePage, router } from '@inertiajs/react';
 import { FormEventHandler, useRef, useState } from 'react';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
@@ -14,13 +14,18 @@ import {
     AlertDialogTitle,
 } from "@/Components/ui/alert-dialog";
 import { AlertTriangle, Trash2 } from 'lucide-react';
+import { OtpDialog } from '@/Components/OtpDialog';
+
+interface DeleteUserFormProps {
+    className?: string;
+}
 
 export default function DeleteUserForm({
     className = '',
-}: {
-    className?: string;
-}) {
+}: DeleteUserFormProps) {
+    const user = usePage().props.auth.user;
     const [confirmingUserDeletion, setConfirmingUserDeletion] = useState(false);
+    const [showOtpDialog, setShowOtpDialog] = useState(false);
     const passwordInput = useRef<HTMLInputElement>(null);
 
     const {
@@ -33,25 +38,45 @@ export default function DeleteUserForm({
         clearErrors,
     } = useForm({
         password: '',
+        otp_token: '',
     });
 
     const confirmUserDeletion = () => {
         setConfirmingUserDeletion(true);
     };
 
-    const deleteUser: FormEventHandler = (e) => {
+    const handlePasswordSubmit: FormEventHandler = (e) => {
         e.preventDefault();
 
-        destroy(route('profile.destroy'), {
+        if (!data.password) {
+            return;
+        }
+
+        // Close password dialog and show OTP dialog
+        setConfirmingUserDeletion(false);
+        setShowOtpDialog(true);
+    };
+
+    const handleOtpVerified = (token: string) => {
+        // Use router.delete directly with complete data including OTP token
+        router.delete(route('profile.destroy'), {
+            data: {
+                password: data.password,
+                otp_token: token,
+            },
             preserveScroll: true,
             onSuccess: () => closeModal(),
-            onError: () => passwordInput.current?.focus(),
+            onError: () => {
+                passwordInput.current?.focus();
+                setConfirmingUserDeletion(true);
+            },
             onFinish: () => reset(),
         });
     };
 
     const closeModal = () => {
         setConfirmingUserDeletion(false);
+        setShowOtpDialog(false);
         clearErrors();
         reset();
     };
@@ -61,9 +86,9 @@ export default function DeleteUserForm({
             <div className="p-4 rounded-lg bg-red-50 border border-red-100 flex gap-4">
                 <AlertTriangle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
                 <div className="text-sm text-red-800">
+                    <p className="font-medium mb-1">Danger Zone</p>
                     Once your account is deleted, all of its resources and data
-                    will be permanently deleted. Please download any data or information
-                    that you wish to retain before proceeding.
+                    will be permanently deleted. This action requires verification via email OTP.
                 </div>
             </div>
 
@@ -72,14 +97,16 @@ export default function DeleteUserForm({
                 Delete Account
             </Button>
 
+            {/* Password Confirmation Dialog */}
             <AlertDialog open={confirmingUserDeletion} onOpenChange={setConfirmingUserDeletion}>
                 <AlertDialogContent>
-                    <form onSubmit={deleteUser}>
+                    <form onSubmit={handlePasswordSubmit}>
                         <AlertDialogHeader>
                             <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
                             <AlertDialogDescription>
                                 This action cannot be undone. This will permanently delete your account and remove all your data from our servers.
-                                Please enter your password to confirm.
+                                <br /><br />
+                                Please enter your password first, then verify with OTP.
                             </AlertDialogDescription>
                         </AlertDialogHeader>
 
@@ -101,6 +128,9 @@ export default function DeleteUserForm({
                             {errors.password && (
                                 <p className="text-sm font-medium text-destructive mt-2">{errors.password}</p>
                             )}
+                            {errors.otp_token && (
+                                <p className="text-sm font-medium text-destructive mt-2">{errors.otp_token}</p>
+                            )}
                         </div>
 
                         <AlertDialogFooter>
@@ -108,15 +138,30 @@ export default function DeleteUserForm({
                             <Button
                                 variant="destructive"
                                 type="submit"
-                                disabled={processing}
+                                disabled={processing || !data.password}
                                 className="ml-2"
                             >
-                                {processing ? 'Deleting...' : 'Permanently Delete Account'}
+                                Continue to Verify
                             </Button>
                         </AlertDialogFooter>
                     </form>
                 </AlertDialogContent>
             </AlertDialog>
+
+            {/* OTP Dialog for Account Deletion */}
+            <OtpDialog
+                open={showOtpDialog}
+                onOpenChange={(open) => {
+                    setShowOtpDialog(open);
+                    if (!open) {
+                        // If OTP dialog is closed, go back to password dialog
+                        setConfirmingUserDeletion(true);
+                    }
+                }}
+                action="delete_account"
+                onVerified={handleOtpVerified}
+                email={user.email}
+            />
         </section>
     );
 }

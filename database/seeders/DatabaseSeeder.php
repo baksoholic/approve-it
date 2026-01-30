@@ -14,12 +14,13 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         // Create Roles (Only Superadmin and User)
-        $superadminRole = Role::firstOrCreate(['key' => 'superadmin', 'name' => 'Superadmin']);
-        $userRole = Role::firstOrCreate(['key' => 'user', 'name' => 'User']);
+        $superadminRole = Role::firstOrCreate(['key' => 'superadmin'], ['name' => 'Superadmin']);
+        $userRole = Role::firstOrCreate(['key' => 'user'], ['name' => 'User']);
+        $archiverRole = Role::firstOrCreate(['key' => 'archiver'], ['name' => 'Archiver']);
 
         // Create Superadmin User
         User::firstOrCreate(
-            ['email' => 'admin@admin.com'],
+            ['email' => 'hrghiffari@gmail.com'],
             [
                 'name' => 'Super Admin',
                 'password' => bcrypt('password'),
@@ -52,6 +53,16 @@ class DatabaseSeeder extends Seeder
                 'name' => 'User C (Approver 2)',
                 'password' => bcrypt('password'),
                 'role_id' => $userRole->id,
+            ]
+        );
+
+        // Create Archiver User
+        User::firstOrCreate(
+            ['email' => 'yaihaattari@gmail.com'],
+            [
+                'name' => 'Archiver User',
+                'password' => bcrypt('password'),
+                'role_id' => $archiverRole->id,
             ]
         );
     }

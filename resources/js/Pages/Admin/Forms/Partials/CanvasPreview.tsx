@@ -1,9 +1,15 @@
 import { FormFieldData } from '@/types/form-builder';
 import { Badge } from "@/Components/ui/badge";
-import { Label } from '@/Components/ui/label';
-import { Input } from '@/Components/ui/input';
-import { Textarea } from '@/Components/ui/textarea';
-import { AlignLeft, Hash, CheckSquare, Upload, Calendar, Link as LinkIcon, Mail, Phone, CalendarClock, CalendarRange } from 'lucide-react';
+
+import TextInputField from '@/Components/FormFields/TextInputField';
+import EmailField from '@/Components/FormFields/EmailField';
+import PhoneField from '@/Components/FormFields/PhoneField';
+import NumberField from '@/Components/FormFields/NumberField';
+import TextareaField from '@/Components/FormFields/TextareaField';
+import UrlField from '@/Components/FormFields/UrlField';
+import DateTimeField from '@/Components/FormFields/DateTimeField';
+import DateRangeField from '@/Components/FormFields/DateRangeField';
+import FileUploadField from '@/Components/FormFields/FileUploadField';
 
 interface CanvasPreviewProps {
     field: FormFieldData;
@@ -78,60 +84,22 @@ export function CanvasPreview({
             <div className="mt-8">
                 {/* --- Input Preview --- */}
                 {field.type === 'text' && (
-                    <div className="space-y-2">
-                        <Input disabled placeholder="Type your answer here..." className="border-0 border-b-2 border-gray-200 rounded-none px-0 shadow-none focus-visible:ring-0 bg-transparent text-2xl placeholder:text-blue-200 text-blue-600 h-12" />
-                        {(field.minLength || field.maxLength) && (
-                            <div className="flex justify-between items-center text-xs text-gray-400 font-medium">
-                                <div>
-                                    {field.minLength && `Min: ${field.minLength}`}
-                                </div>
-                                <div>
-                                    0 / {field.maxLength || '∞'}
-                                </div>
-                            </div>
-                        )}
-                    </div>
+                    <TextInputField
+                        field={field}
+                        mode="preview"
+                    />
                 )}
 
                 {field.type === 'email' && (
-                    <div className="flex items-center gap-4 w-full opacity-60">
-                        <Input disabled placeholder="username" className="flex-1 border-0 border-b-2 border-gray-200 rounded-none px-0 shadow-none focus-visible:ring-0 bg-transparent text-2xl placeholder:text-blue-200 text-blue-600 h-12 text-right" />
-                        <span className="text-2xl text-gray-400 font-medium select-none">@</span>
-                        <Input disabled placeholder="example.com" className="flex-1 border-0 border-b-2 border-gray-200 rounded-none px-0 shadow-none focus-visible:ring-0 bg-transparent text-2xl placeholder:text-blue-200 text-blue-600 h-12" />
-                    </div>
+                    <EmailField field={field} mode="preview" />
                 )}
 
                 {field.type === 'phone' && (
-                    <div className="flex items-center gap-4 w-full opacity-60">
-                        <Input
-                            disabled
-                            placeholder={field.phoneCode || '+62'}
-                            className="w-24 border-0 border-b-2 border-gray-200 rounded-none px-0 shadow-none focus-visible:ring-0 bg-transparent text-2xl placeholder:text-blue-200 text-blue-600 h-12 text-center"
-                        />
-                        <Input
-                            disabled
-                            type="tel"
-                            maxLength={15}
-                            placeholder="8xx-xxxx-xxxx"
-                            className="flex-1 border-0 border-b-2 border-gray-200 rounded-none px-0 shadow-none focus-visible:ring-0 bg-transparent text-2xl placeholder:text-blue-200 text-blue-600 h-12"
-                        />
-                    </div>
+                    <PhoneField field={field} mode="preview" />
                 )}
 
                 {field.type === 'number' && (
-                    <div className="space-y-2">
-                        <Input disabled type="number" placeholder="Type your answer here..." className="border-0 border-b-2 border-gray-200 rounded-none px-0 shadow-none focus-visible:ring-0 bg-transparent text-2xl placeholder:text-blue-200 text-blue-600 w-full h-12 transition-colors" />
-                        {(field.minNumber !== undefined || field.maxNumber !== undefined) && (
-                            <div className="text-xs text-gray-400 font-medium">
-                                {field.minNumber !== undefined && field.maxNumber !== undefined
-                                    ? `Range: ${field.minNumber} - ${field.maxNumber}`
-                                    : field.minNumber !== undefined
-                                        ? `Min: ${field.minNumber}`
-                                        : `Max: ${field.maxNumber}`
-                                }
-                            </div>
-                        )}
-                    </div>
+                    <NumberField field={field} mode="preview" />
                 )}
 
                 {field.type === 'checkbox' && (
@@ -188,165 +156,24 @@ export function CanvasPreview({
                 )}
 
                 {field.type === 'file' && (
-                    <div className="border-2 border-dashed border-gray-200 rounded-xl p-8 flex flex-col items-center justify-center text-gray-400 bg-gray-50">
-                        <Upload className="h-8 w-8 mb-2" />
-                        <span>Max file size: 10MB</span>
-                    </div>
+                    <FileUploadField field={field} mode="preview" />
                 )}
 
 
                 {field.type === 'url' && (
-                    <div className="relative">
-                        <LinkIcon className="absolute left-0 top-3 h-5 w-5 text-gray-400" />
-                        <Input disabled type="url" placeholder="https://example.com" className="border-0 border-b rounded-none pl-8 shadow-none focus-visible:ring-0 bg-transparent text-2xl placeholder:text-blue-200 text-blue-600 h-12" />
-                    </div>
+                    <UrlField field={field} mode="preview" />
                 )}
 
-                {field.type === 'datetime' && (() => {
-                    const dateFormat = field.dateFormat || 'MM/DD/YYYY';
-                    const showTime = field.showTime ?? (field.type === 'datetime');
-                    const separator = dateFormat.includes('/') ? '/' : dateFormat.includes('-') ? '-' : '.';
-                    const parts = dateFormat.split(/[/.-]/);
+                {field.type === 'datetime' && (
+                    <DateTimeField field={field} mode="preview" />
+                )}
 
-                    return (
-                        <div className="flex flex-wrap items-end gap-x-4 gap-y-6">
-                            {parts.map((part, index) => {
-                                let label = '';
-                                let placeholder = '';
-                                if (part === 'MM') {
-                                    label = 'Month';
-                                    placeholder = 'MM';
-                                } else if (part === 'DD') {
-                                    label = 'Day';
-                                    placeholder = 'DD';
-                                } else if (part === 'YYYY') {
-                                    label = 'Year';
-                                    placeholder = 'YYYY';
-                                }
-
-                                return (
-                                    <div key={part} className="flex items-end gap-4 opacity-70">
-                                        <div className="flex flex-col gap-2">
-                                            <Label className="text-blue-600 text-sm font-medium">{label}</Label>
-                                            <div className="border-b-2 border-blue-600 text-3xl text-blue-200 h-10 flex items-end pb-1" style={{ width: part === 'YYYY' ? '80px' : '50px' }}>
-                                                {placeholder}
-                                            </div>
-                                        </div>
-                                        {index < parts.length - 1 && (
-                                            <span className="text-3xl text-blue-600 pb-1 font-light">{separator}</span>
-                                        )}
-                                    </div>
-                                );
-                            })}
-
-                            {showTime && (
-                                <div className="flex items-end gap-x-4 opacity-70">
-                                    <span className="text-3xl text-blue-600 pb-1 font-light mx-2"> </span>
-                                    <div className="flex flex-col gap-2">
-                                        <Label className="text-blue-600 text-sm font-medium">Hour</Label>
-                                        <div className="border-b-2 border-blue-600 text-3xl text-blue-200 h-10 flex items-end pb-1 w-[50px]">
-                                            HH
-                                        </div>
-                                    </div>
-                                    <span className="text-3xl text-blue-600 pb-1 font-light">:</span>
-                                    <div className="flex flex-col gap-2">
-                                        <Label className="text-blue-600 text-sm font-medium">Minute</Label>
-                                        <div className="border-b-2 border-blue-600 text-3xl text-blue-200 h-10 flex items-end pb-1 w-[50px]">
-                                            mm
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    );
-                })()}
-
-                {field.type === 'daterange' && (() => {
-                    const showTime = field.showTime ?? false;
-                    const dateFormat = field.dateFormat || 'MM/DD/YYYY';
-                    const parts = dateFormat.split(/[/.-]/);
-                    const separator = dateFormat.includes('/') ? '/' : dateFormat.includes('-') ? '-' : '.';
-
-                    const renderSplitPreview = (labelPrefix: string) => (
-                        <div className="flex flex-col gap-4">
-                            <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">{labelPrefix}</span>
-                            <div className="flex flex-wrap items-end gap-x-4 gap-y-6 opacity-70">
-                                {parts.map((part, index) => {
-                                    let label = '';
-                                    let placeholder = '';
-                                    if (part === 'MM') {
-                                        label = 'Month';
-                                        placeholder = 'MM';
-                                    } else if (part === 'DD') {
-                                        label = 'Day';
-                                        placeholder = 'DD';
-                                    } else if (part === 'YYYY') {
-                                        label = 'Year';
-                                        placeholder = 'YYYY';
-                                    }
-
-                                    return (
-                                        <div key={part} className="flex items-end gap-4">
-                                            <div className="flex flex-col gap-2">
-                                                <Label className="text-blue-600 text-[10px] font-bold uppercase">{label}</Label>
-                                                <div className="border-b-2 border-blue-600 text-3xl text-blue-200 h-10 flex items-end pb-1" style={{ width: part === 'YYYY' ? '80px' : '50px' }}>
-                                                    {placeholder}
-                                                </div>
-                                            </div>
-                                            {index < parts.length - 1 && (
-                                                <span className="text-3xl text-blue-600 pb-1 font-light">{separator}</span>
-                                            )}
-                                        </div>
-                                    );
-                                })}
-
-                                {showTime && (
-                                    <div className="flex items-end gap-x-4">
-                                        <span className="text-3xl text-blue-600 pb-1 font-light mx-2"> </span>
-                                        <div className="flex flex-col gap-2">
-                                            <Label className="text-blue-600 text-[10px] font-bold uppercase">Hour</Label>
-                                            <div className="border-b-2 border-blue-600 text-3xl text-blue-200 h-10 flex items-end pb-1 w-[50px]">
-                                                HH
-                                            </div>
-                                        </div>
-                                        <span className="text-3xl text-blue-600 pb-1 font-light">:</span>
-                                        <div className="flex flex-col gap-2">
-                                            <Label className="text-blue-600 text-[10px] font-bold uppercase">Minute</Label>
-                                            <div className="border-b-2 border-blue-600 text-3xl text-blue-200 h-10 flex items-end pb-1 w-[50px]">
-                                                mm
-                                            </div>
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    );
-
-                    return (
-                        <div className="space-y-12">
-                            {renderSplitPreview('From date')}
-                            <div className="h-px w-full bg-gray-100 relative">
-                                <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white px-4 text-xs font-bold text-gray-300 uppercase tracking-widest">To</span>
-                            </div>
-                            {renderSplitPreview('To date')}
-                        </div>
-                    );
-                })()}
+                {field.type === 'daterange' && (
+                    <DateRangeField field={field} mode="preview" />
+                )}
 
                 {field.type === 'textarea' && (
-                    <div className="space-y-2">
-                        <Textarea disabled placeholder="Type your answer here..." className="border-0 border-b-2 border-gray-200 rounded-none px-0 shadow-none focus-visible:ring-0 bg-transparent text-xl placeholder:text-blue-200 text-blue-600 min-h-[100px] resize-none" />
-                        {(field.minLength || field.maxLength) && (
-                            <div className="flex justify-between items-center text-xs text-gray-400 font-medium">
-                                <div>
-                                    {field.minLength && `Min: ${field.minLength}`}
-                                </div>
-                                <div>
-                                    0 / {field.maxLength || '∞'}
-                                </div>
-                            </div>
-                        )}
-                    </div>
+                    <TextareaField field={field} mode="preview" />
                 )}
             </div>
         </div >

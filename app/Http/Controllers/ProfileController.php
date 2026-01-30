@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Services\OtpService;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,11 @@ use Inertia\Response;
 
 class ProfileController extends Controller
 {
+    public function __construct(
+        protected OtpService $otpService
+    ) {
+    }
+
     /**
      * Display the user's profile form.
      */
@@ -21,7 +27,83 @@ class ProfileController extends Controller
         return Inertia::render('Profile/Edit', [
             'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
             'status' => session('status'),
+            'sessions' => $this->sessions($request)->all(),
         ]);
+    }
+
+    /**
+     * Get the current sessions.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @return \Illuminate\Support\Collection
+     */
+    public function sessions(Request $request)
+    {
+        if (config('session.driver') !== 'database') {
+            return collect();
+        }
+
+        return \Illuminate\Support\Facades\DB::table('sessions')
+            ->where('user_id', $request->user()->getAuthIdentifier())
+            ->orderBy('last_activity', 'desc')
+            ->get()
+            ->map(function ($session) use ($request) {
+                $agent = $this->createAgent($session);
+
+                return (object) [
+                    'agent' => [
+                        'is_desktop' => $agent->is_desktop,
+                        'platform' => $agent->platform,
+                        'browser' => $agent->browser,
+                    ],
+                    'ip_address' => $session->ip_address,
+                    'is_current_device' => $session->id === $request->session()->getId(),
+                    'last_active' => \Carbon\Carbon::createFromTimestamp($session->last_activity)->diffForHumans(),
+                ];
+            });
+    }
+
+    /**
+     * Create a new agent instance from the given session.
+     *
+     * @param  mixed  $session
+     * @return mixed
+     */
+    protected function createAgent($session)
+    {
+        $userAgent = $session->user_agent;
+        $platform = 'Unknown Platform';
+        $browser = 'Unknown Browser';
+
+        if (preg_match('/windows|win32/i', $userAgent))
+            $platform = 'Windows';
+        elseif (preg_match('/macintosh|mac os x/i', $userAgent))
+            $platform = 'macOS';
+        elseif (preg_match('/linux/i', $userAgent))
+            $platform = 'Linux';
+        elseif (preg_match('/android/i', $userAgent))
+            $platform = 'Android';
+        elseif (preg_match('/iphone|ipad|ipod/i', $userAgent))
+            $platform = 'iOS';
+
+        if (preg_match('/MSIE/i', $userAgent) && !preg_match('/Opera/i', $userAgent))
+            $browser = 'Internet Explorer';
+        elseif (preg_match('/Firefox/i', $userAgent))
+            $browser = 'Firefox';
+        elseif (preg_match('/Edg/i', $userAgent))
+            $browser = 'Edge'; // Checking Edge before Chrome as Edge UA contains Chrome
+        elseif (preg_match('/Chrome/i', $userAgent))
+            $browser = 'Chrome';
+        elseif (preg_match('/Safari/i', $userAgent))
+            $browser = 'Safari';
+        elseif (preg_match('/Opera/i', $userAgent))
+            $browser = 'Opera';
+
+        return (object) [
+            'platform' => $platform,
+            'browser' => $browser,
+            'is_desktop' => !preg_match('/android|iphone|ipad|ipod|mobile/i', $userAgent),
+        ];
     }
 
     /**
@@ -29,15 +111,47 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
-        $request->user()->fill($request->validated());
+        $user = $request->user();
+        $validated = $request->validated();
 
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
+        // Check if email is being changed
+        if (isset($validated['email']) && $validated['email'] !== $user->email) {
+            // Require OTP verification
+            $request->validate([
+                'otp_token' => 'required|string|size:6',
+            ]);
+
+            $verificationToken = $this->otpService->verify($user, $request->otp_token, 'email_change');
+
+            if (!$verificationToken) {
+                return back()->withErrors(['otp_token' => 'Invalid or expired verification code.']);
+            }
+
+            // Consume the token
+            $this->otpService->consume($verificationToken);
+
+            // Reset email verification status
+            $user->email_verified_at = null;
         }
 
-        $request->user()->save();
+        if ($request->hasFile('avatar')) {
+            $request->validate([
+                'avatar' => ['nullable', 'image', 'max:2048'],
+            ]);
 
-        return Redirect::route('profile.edit');
+            $path = $request->file('avatar')->store('avatars', 'public');
+
+            if ($user->avatar) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($user->avatar);
+            }
+
+            $validated['avatar'] = $path;
+        }
+
+        $user->fill($validated);
+        $user->save();
+
+        return Redirect::route('profile.edit')->with('status', 'profile-updated');
     }
 
     /**
@@ -47,9 +161,20 @@ class ProfileController extends Controller
     {
         $request->validate([
             'password' => ['required', 'current_password'],
+            'otp_token' => 'required|string|size:6',
         ]);
 
         $user = $request->user();
+
+        // Verify OTP
+        $verificationToken = $this->otpService->verify($user, $request->otp_token, 'delete_account');
+
+        if (!$verificationToken) {
+            return back()->withErrors(['otp_token' => 'Invalid or expired verification code.']);
+        }
+
+        // Consume the token
+        $this->otpService->consume($verificationToken);
 
         Auth::logout();
 

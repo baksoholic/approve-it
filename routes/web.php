@@ -18,6 +18,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/forms/{form}', [\App\Http\Controllers\SubmissionController::class, 'store'])->name('forms.store');
 
     Route::get('/submissions/{submission}', [\App\Http\Controllers\SubmissionController::class, 'show'])->name('submissions.show');
+    Route::get('/submissions/{submission}/edit', [\App\Http\Controllers\SubmissionController::class, 'edit'])->name('submissions.edit');
+    Route::put('/submissions/{submission}', [\App\Http\Controllers\SubmissionController::class, 'update'])->name('submissions.update');
     Route::patch('/submissions/{submission}/status', [\App\Http\Controllers\SubmissionController::class, 'updateStatus'])->name('submissions.update-status');
     Route::get('/submissions/{submission}/view/{value}/{filename?}', [\App\Http\Controllers\SubmissionController::class, 'viewFile'])->name('submissions.view');
     Route::get('/submissions/{submission}/download/{value}', [\App\Http\Controllers\SubmissionController::class, 'downloadFile'])->name('submissions.download');
@@ -28,14 +30,42 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
-    // Superadmin Routes
+    // OTP Verification (rate limited: 5 per minute, 20 per hour)
+    Route::post('/otp/send', [\App\Http\Controllers\OtpController::class, 'send'])
+        ->middleware('throttle:5,1') // 5 requests per minute
+        ->name('otp.send');
+    Route::post('/otp/verify', [\App\Http\Controllers\OtpController::class, 'verify'])->name('otp.verify');
+
+    // Browser Sessions
+    Route::delete('/user/other-browser-sessions', [\App\Http\Controllers\Auth\BrowserSessionController::class, 'destroy'])
+        ->name('other-browser-sessions.destroy');
+
+    // Shared Admin Routes (Superadmin & Archiver)
+    Route::middleware(['role:superadmin,archiver'])->prefix('admin')->name('admin.')->group(function () {
+        Route::get('forms', [\App\Http\Controllers\FormController::class, 'index'])->name('forms.index');
+        Route::get('forms/{form}/submissions', [\App\Http\Controllers\FormController::class, 'submissions'])->name('forms.submissions');
+
+        // Archives
+        Route::get('archives', [\App\Http\Controllers\ArchiverController::class, 'index'])->name('archives.index');
+        Route::patch('archives/{submission}/toggle', [\App\Http\Controllers\ArchiverController::class, 'toggleArchive'])->name('archives.toggle');
+    });
+
+    // Superadmin Only Routes
     Route::middleware(['role:superadmin'])->prefix('admin')->name('admin.')->group(function () {
         Route::resource('users', \App\Http\Controllers\UserController::class);
+
+        // Forms Management (Write access)
+        Route::get('forms/create', [\App\Http\Controllers\FormController::class, 'create'])->name('forms.create');
+        Route::post('forms', [\App\Http\Controllers\FormController::class, 'store'])->name('forms.store');
+        Route::get('forms/{form}/edit', [\App\Http\Controllers\FormController::class, 'edit'])->name('forms.edit');
+        Route::put('forms/{form}', [\App\Http\Controllers\FormController::class, 'update'])->name('forms.update');
+        Route::patch('forms/{form}', [\App\Http\Controllers\FormController::class, 'update'])->name('forms.update.patch');
+        Route::delete('forms/{form}', [\App\Http\Controllers\FormController::class, 'destroy'])->name('forms.destroy');
+
         Route::patch('forms/{id}/restore', [\App\Http\Controllers\FormController::class, 'restore'])->name('forms.restore');
         Route::delete('forms/{id}/force-delete', [\App\Http\Controllers\FormController::class, 'forceDelete'])->name('forms.force-delete');
         Route::patch('forms/{form}/toggle-status', [\App\Http\Controllers\FormController::class, 'toggleStatus'])->name('forms.toggle-status');
-        Route::get('forms/{form}/submissions', [\App\Http\Controllers\FormController::class, 'submissions'])->name('forms.submissions');
-        Route::resource('forms', \App\Http\Controllers\FormController::class);
+
         Route::get('/settings', [\App\Http\Controllers\SettingsController::class, 'index'])->name('settings.index');
         Route::post('/settings', [\App\Http\Controllers\SettingsController::class, 'update'])->name('settings.update');
         Route::post('/settings/assets', [\App\Http\Controllers\SettingsController::class, 'storeAsset'])->name('settings.store-asset');

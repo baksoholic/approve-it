@@ -1,79 +1,145 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { PageProps } from '@/types';
+import { PageProps, Session } from '@/types';
 import { Head } from '@inertiajs/react';
 import DeleteUserForm from './Partials/DeleteUserForm';
 import UpdatePasswordForm from './Partials/UpdatePasswordForm';
 import UpdateProfileInformationForm from './Partials/UpdateProfileInformationForm';
+import LinkedAccountsForm from './Partials/LinkedAccountsForm';
+import LogoutOtherBrowserSessionsForm from './Partials/LogoutOtherBrowserSessionsForm';
 import { Card, CardContent } from '@/Components/ui/card';
 import { Separator } from '@/Components/ui/separator';
-import { User, ShieldCheck, UserMinus } from 'lucide-react';
+import { User, ShieldCheck, UserMinus, Link2 } from 'lucide-react';
+import {
+    Tabs,
+    TabsContent,
+    TabsList,
+    TabsTrigger,
+} from "@/Components/ui/tabs"
 
 export default function Edit({
     auth,
     mustVerifyEmail,
     status,
-}: PageProps<{ mustVerifyEmail: boolean; status?: string }>) {
+    sessions,
+}: PageProps<{ mustVerifyEmail: boolean; status?: string; sessions: Session[] }>) {
     return (
         <AuthenticatedLayout
-            header={<h2 className="font-semibold text-xl text-gray-800 leading-tight">Profile Settings</h2>}
+            header={<h2 className="font-semibold text-xl text-gray-800 leading-tight">Account Settings</h2>}
         >
-            <Head title="Profile" />
+            <Head title="Account Settings" />
 
-            <div className="py-6 max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-8">
+            <div className="py-10 max-w-7xl mx-auto sm:px-6 lg:px-8">
+                <Tabs defaultValue="general" className="w-full">
+                    <div className="flex flex-col md:flex-row gap-8">
+                        {/* Sidebar / Tabs List */}
+                        <aside className="md:w-64 flex-shrink-0">
+                            <div className="sticky top-8 space-y-1">
+                                <h3 className="font-semibold text-lg text-gray-900 px-4 mb-4 hidden md:block">Settings</h3>
+                                <TabsList className="flex flex-col h-auto bg-transparent p-0 space-y-1 w-full items-stretch">
+                                    <TabsTrigger
+                                        value="general"
+                                        className="justify-start px-4 py-2.5 h-auto text-sm font-medium rounded-lg data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100/50 transition-all text-left"
+                                    >
+                                        <User className="h-4 w-4 mr-2" />
+                                        General
+                                    </TabsTrigger>
+                                    <TabsTrigger
+                                        value="security"
+                                        className="justify-start px-4 py-2.5 h-auto text-sm font-medium rounded-lg data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100/50 transition-all text-left"
+                                    >
+                                        <ShieldCheck className="h-4 w-4 mr-2" />
+                                        Security
+                                    </TabsTrigger>
+                                    <TabsTrigger
+                                        value="integrations"
+                                        className="justify-start px-4 py-2.5 h-auto text-sm font-medium rounded-lg data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100/50 transition-all text-left"
+                                    >
+                                        <Link2 className="h-4 w-4 mr-2" />
+                                        Connected Accounts
+                                    </TabsTrigger>
+                                    <Separator className="my-2 opacity-50" />
+                                    <TabsTrigger
+                                        value="danger"
+                                        className="justify-start px-4 py-2.5 h-auto text-sm font-medium rounded-lg data-[state=active]:bg-red-50 data-[state=active]:text-red-700 data-[state=active]:shadow-none text-red-600 hover:text-red-700 hover:bg-red-50/50 transition-all text-left"
+                                    >
+                                        <UserMinus className="h-4 w-4 mr-2" />
+                                        Danger Zone
+                                    </TabsTrigger>
+                                </TabsList>
+                            </div>
+                        </aside>
 
-                <div className="space-y-6">
-                    {/* Profile Information Section */}
-                    <Card className="border-none shadow-sm bg-white overflow-hidden">
-                        <div className="p-6 md:p-8 flex items-start gap-4 bg-gray-50/50 border-b">
-                            <div className="h-10 w-10 rounded-lg bg-blue-100 flex items-center justify-center text-blue-600 flex-shrink-0">
-                                <User className="h-5 w-5" />
-                            </div>
-                            <div>
-                                <h2 className="text-xl font-semibold text-gray-900">Personal Information</h2>
-                                <p className="text-sm text-gray-500 mt-1">Update your name and email address associated with your account.</p>
-                            </div>
+                        {/* Content Area */}
+                        <div className="flex-1 space-y-6 max-w-3xl">
+
+                            {/* General Tab */}
+                            <TabsContent value="general" className="mt-0 space-y-6 focus-visible:outline-none data-[state=active]:animate-in data-[state=active]:fade-in-50 data-[state=active]:slide-in-from-bottom-2 duration-500">
+                                <div>
+                                    <h3 className="text-lg font-medium text-gray-900">Personal Information</h3>
+                                    <p className="text-sm text-muted-foreground">Update your name and email address.</p>
+                                </div>
+                                <Separator />
+                                <Card className="border shadow-none">
+                                    <CardContent className="p-6">
+                                        <UpdateProfileInformationForm
+                                            mustVerifyEmail={mustVerifyEmail}
+                                            status={status}
+                                            className="max-w-xl"
+                                        />
+                                    </CardContent>
+                                </Card>
+                            </TabsContent>
+
+                            {/* Security Tab */}
+                            <TabsContent value="security" className="mt-0 space-y-6 focus-visible:outline-none data-[state=active]:animate-in data-[state=active]:fade-in-50 data-[state=active]:slide-in-from-bottom-2 duration-500">
+                                <div>
+                                    <h3 className="text-lg font-medium text-gray-900">Security</h3>
+                                    <p className="text-sm text-muted-foreground">Manage your password and security settings.</p>
+                                </div>
+                                <Separator />
+                                <Card className="border shadow-none">
+                                    <CardContent className="p-6">
+                                        <UpdatePasswordForm className="max-w-xl" />
+                                    </CardContent>
+                                </Card>
+
+                                <Card className="border shadow-none">
+                                    <CardContent className="p-6">
+                                        <LogoutOtherBrowserSessionsForm sessions={sessions} className="max-w-xl" />
+                                    </CardContent>
+                                </Card>
+                            </TabsContent>
+
+                            {/* Integrations Tab */}
+                            <TabsContent value="integrations" className="mt-0 space-y-6 focus-visible:outline-none data-[state=active]:animate-in data-[state=active]:fade-in-50 data-[state=active]:slide-in-from-bottom-2 duration-500">
+                                <div>
+                                    <h3 className="text-lg font-medium text-gray-900">Connected Accounts</h3>
+                                    <p className="text-sm text-muted-foreground">Manage your linked social accounts.</p>
+                                </div>
+                                <Separator />
+                                <Card className="border shadow-none">
+                                    <CardContent className="p-6">
+                                        <LinkedAccountsForm className="max-w-xl" />
+                                    </CardContent>
+                                </Card>
+                            </TabsContent>
+
+                            {/* Danger Zone Tab */}
+                            <TabsContent value="danger" className="mt-0 space-y-6 focus-visible:outline-none data-[state=active]:animate-in data-[state=active]:fade-in-50 data-[state=active]:slide-in-from-bottom-2 duration-500">
+                                <div>
+                                    <h3 className="text-lg font-medium text-red-600">Danger Zone</h3>
+                                    <p className="text-sm text-muted-foreground">Irreversible actions for your account.</p>
+                                </div>
+                                <Separator />
+                                <Card className="border-red-100 shadow-none bg-red-50/10">
+                                    <CardContent className="p-6">
+                                        <DeleteUserForm className="max-w-xl" />
+                                    </CardContent>
+                                </Card>
+                            </TabsContent>
                         </div>
-                        <CardContent className="p-6 md:p-8 bg-white">
-                            <UpdateProfileInformationForm
-                                mustVerifyEmail={mustVerifyEmail}
-                                status={status}
-                                className="max-w-2xl"
-                            />
-                        </CardContent>
-                    </Card>
-
-                    {/* Security Section */}
-                    <Card className="border-none shadow-sm bg-white overflow-hidden">
-                        <div className="p-6 md:p-8 flex items-start gap-4 bg-gray-50/50 border-b">
-                            <div className="h-10 w-10 rounded-lg bg-green-100 flex items-center justify-center text-green-600 flex-shrink-0">
-                                <ShieldCheck className="h-5 w-5" />
-                            </div>
-                            <div>
-                                <h2 className="text-xl font-semibold text-gray-900">Security & Password</h2>
-                                <p className="text-sm text-gray-500 mt-1">Ensure your account is using a strong, random password to stay secure.</p>
-                            </div>
-                        </div>
-                        <CardContent className="p-6 md:p-8 bg-white">
-                            <UpdatePasswordForm className="max-w-2xl" />
-                        </CardContent>
-                    </Card>
-
-                    {/* Danger Zone Section */}
-                    <Card className="border-2 border-red-50 shadow-sm bg-white overflow-hidden">
-                        <div className="p-6 md:p-8 flex items-start gap-4 bg-red-50/50 border-b border-red-100">
-                            <div className="h-10 w-10 rounded-lg bg-red-100 flex items-center justify-center text-red-600 flex-shrink-0">
-                                <UserMinus className="h-5 w-5" />
-                            </div>
-                            <div>
-                                <h2 className="text-xl font-semibold text-red-900">Danger Zone</h2>
-                                <p className="text-sm text-red-700 mt-1">Permanently delete your account and all associated data. This action is irreversible.</p>
-                            </div>
-                        </div>
-                        <CardContent className="p-6 md:p-8 bg-white">
-                            <DeleteUserForm className="max-w-2xl" />
-                        </CardContent>
-                    </Card>
-                </div>
+                    </div>
+                </Tabs>
             </div>
         </AuthenticatedLayout>
     );

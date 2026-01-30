@@ -107,11 +107,13 @@ export default function Index({ auth, forms, trashedForms }: PageProps<{ forms: 
                             </TabsList>
 
                             <div className="flex items-center mb-1">
-                                <Button asChild>
-                                    <Link href={route('admin.forms.create')}>
-                                        Create Form
-                                    </Link>
-                                </Button>
+                                {auth.user.role?.key === 'superadmin' && (
+                                    <Button asChild>
+                                        <Link href={route('admin.forms.create')}>
+                                            Create Form
+                                        </Link>
+                                    </Button>
+                                )}
                             </div>
                         </div>
 
@@ -146,6 +148,7 @@ export default function Index({ auth, forms, trashedForms }: PageProps<{ forms: 
                                                         {form.is_active ? 'Active' : 'Inactive'}
                                                     </Badge>
 
+                                                    {/* Dropdown Menu - Only show full actions if superadmin, view submissions mainly for archiver */}
                                                     <DropdownMenu>
                                                         <DropdownMenuTrigger asChild>
                                                             <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-black transition-colors">
@@ -155,33 +158,39 @@ export default function Index({ auth, forms, trashedForms }: PageProps<{ forms: 
                                                         </DropdownMenuTrigger>
                                                         <DropdownMenuContent align="end" className="w-40">
                                                             <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                            <DropdownMenuItem asChild>
-                                                                <Link href={route('admin.forms.edit', form.id)} className="w-full cursor-pointer">
-                                                                    Edit Form
-                                                                </Link>
-                                                            </DropdownMenuItem>
+                                                            {auth.user.role?.key === 'superadmin' && (
+                                                                <DropdownMenuItem asChild>
+                                                                    <Link href={route('admin.forms.edit', form.id)} className="w-full cursor-pointer">
+                                                                        Edit Form
+                                                                    </Link>
+                                                                </DropdownMenuItem>
+                                                            )}
                                                             <DropdownMenuItem asChild>
                                                                 <Link href={route('admin.forms.submissions', form.id)} className="w-full cursor-pointer">
                                                                     View Submissions
                                                                 </Link>
                                                             </DropdownMenuItem>
-                                                            <DropdownMenuItem asChild>
-                                                                <Link
-                                                                    href={route('admin.forms.toggle-status', form.id)}
-                                                                    method="patch"
-                                                                    as="button"
-                                                                    className="w-full cursor-pointer text-left"
-                                                                >
-                                                                    Mark as {form.is_active ? 'Inactive' : 'Active'}
-                                                                </Link>
-                                                            </DropdownMenuItem>
-                                                            <DropdownMenuSeparator />
-                                                            <DropdownMenuItem
-                                                                className="text-red-600 focus:text-red-600 focus:bg-red-50 cursor-pointer"
-                                                                onSelect={() => openDeleteModal(form as Form)}
-                                                            >
-                                                                Delete
-                                                            </DropdownMenuItem>
+                                                            {auth.user.role?.key === 'superadmin' && (
+                                                                <>
+                                                                    <DropdownMenuItem asChild>
+                                                                        <Link
+                                                                            href={route('admin.forms.toggle-status', form.id)}
+                                                                            method="patch"
+                                                                            as="button"
+                                                                            className="w-full cursor-pointer text-left"
+                                                                        >
+                                                                            Mark as {form.is_active ? 'Inactive' : 'Active'}
+                                                                        </Link>
+                                                                    </DropdownMenuItem>
+                                                                    <DropdownMenuSeparator />
+                                                                    <DropdownMenuItem
+                                                                        className="text-red-600 focus:text-red-600 focus:bg-red-50 cursor-pointer"
+                                                                        onSelect={() => openDeleteModal(form as Form)}
+                                                                    >
+                                                                        Delete
+                                                                    </DropdownMenuItem>
+                                                                </>
+                                                            )}
                                                         </DropdownMenuContent>
                                                     </DropdownMenu>
                                                 </div>
@@ -195,11 +204,13 @@ export default function Index({ auth, forms, trashedForms }: PageProps<{ forms: 
                                             title="No forms created"
                                             description="You haven't created any forms yet. Start by creating a new form to collect responses."
                                             action={
-                                                <Button asChild>
-                                                    <Link href={route('admin.forms.create')}>
-                                                        Create Form
-                                                    </Link>
-                                                </Button>
+                                                auth.user.role?.key === 'superadmin' ? (
+                                                    <Button asChild>
+                                                        <Link href={route('admin.forms.create')}>
+                                                            Create Form
+                                                        </Link>
+                                                    </Button>
+                                                ) : null
                                             }
                                         />
                                     </div>

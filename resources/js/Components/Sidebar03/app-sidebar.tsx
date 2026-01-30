@@ -33,7 +33,7 @@ export interface Route {
   title: string;
   icon: React.ReactNode;
   link: string;
-  restricted?: boolean;
+  allowedRoles?: string[]; // Replacement for 'restricted'
 }
 
 import DashboardNavigation from "./nav-main";
@@ -77,18 +77,25 @@ const dashboardRoutes: Route[] = [
     link: route('user.forms.index'),
   },
   {
+    id: "archives",
+    title: "Document Archives",
+    icon: <Package2 className="size-4" />, // Placeholder, will swap with Archive icon if imported
+    link: route('admin.archives.index'),
+    allowedRoles: ['superadmin', 'archiver'],
+  },
+  {
     id: "forms",
     title: "Manage Forms",
-    icon: <Package2 className="size-4" />,
+    icon: <FileText className="size-4" />,
     link: route('admin.forms.index'),
-    restricted: true,
+    allowedRoles: ['superadmin', 'archiver'],
   },
   {
     id: "users",
     title: "Manage Users",
     icon: <Users className="size-4" />,
     link: route('admin.users.index'),
-    restricted: true, // Custom flag to handle in render
+    allowedRoles: ['superadmin'],
   },
 ];
 
@@ -129,7 +136,7 @@ export function DashboardSidebar({ user }: { user: any }) {
       </SidebarHeader>
       <SidebarContent className="gap-4 px-2 py-4">
         <DashboardNavigation routes={dashboardRoutes.filter(route =>
-          !route.restricted || (user?.role_id === 1)
+          !route.allowedRoles || (user?.role?.key && route.allowedRoles.includes(user.role.key))
         )} />
       </SidebarContent>
       <SidebarFooter className="px-2">

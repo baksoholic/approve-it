@@ -3,8 +3,9 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import { PageProps } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/Components/ui/card';
 import { Badge } from '@/Components/ui/badge';
-import { CheckCircle2, XCircle, Clock, Activity, ArrowLeft, Check, X, AlertCircle } from 'lucide-react';
-import { format } from 'date-fns';
+import { SubmissionStatusBadge } from '@/Components/SubmissionStatusBadge';
+import { CheckCircle2, XCircle, Clock, Activity, ArrowLeft, Check, X, AlertCircle, Archive, Undo } from 'lucide-react';
+import { format, isValid } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { SubmissionDetail } from '@/types/forms';
 import { QuestionRenderer } from '../Forms/Partials/QuestionRenderer';
@@ -14,30 +15,22 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/Components/ui/label';
 import { Textarea } from '@/Components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/Components/ui/alert';
+import { RichTextEditor } from '@/Components/RichTextEditor';
 
 export default function Show({ auth, submission }: PageProps<{ submission: SubmissionDetail }>) {
-    const [actionType, setActionType] = useState<'approved' | 'rejected' | null>(null);
+    const [actionType, setActionType] = useState<'approved' | 'rejected' | 'returned' | null>(null);
     const { data, setData, patch, processing, reset, errors } = useForm({
         status: 'approved',
         note: '',
     });
 
-    // Helper to get status color
-    const getStatusClasses = (status: string) => {
-        switch (status) {
-            case 'approved': return 'bg-success/15 text-success-text hover:bg-success/20';
-            case 'rejected': return 'bg-destructive/15 text-destructive-text hover:bg-destructive/20';
-            case 'pending': return 'bg-warning/15 text-warning-text hover:bg-warning/20';
-            default: return 'bg-gray-100 text-gray-800';
-        }
-    };
 
     // Check if current user is a pending approver
     const myPendingApproval = submission.approvals.find(
         app => app.user.id === auth.user.id && app.status === 'pending'
     );
 
-    const openDialog = (type: 'approved' | 'rejected') => {
+    const openDialog = (type: 'approved' | 'rejected' | 'returned') => {
         setActionType(type);
         setData('status', type);
         setData('note', '');
@@ -70,6 +63,7 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
                 backLabel: 'Submissions List'
             };
         }
+        if (source === 'archives') return { backRoute: route('admin.archives.index'), backLabel: 'Archives' };
         return { backRoute: route('user.forms.index'), backLabel: 'Forms' };
     })();
 
@@ -103,12 +97,7 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
                                         <CardTitle className="text-xl">Submission #{submission.id}</CardTitle>
                                         <CardDescription>{submission.form.name} • by {submission.user.name}</CardDescription>
                                     </div>
-                                    <Badge className={cn("capitalize shadow-none font-normal", getStatusClasses(submission.status))}>
-                                        {submission.status === 'approved' && <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />}
-                                        {submission.status === 'rejected' && <XCircle className="mr-1.5 h-3.5 w-3.5" />}
-                                        {submission.status === 'pending' && <Clock className="mr-1.5 h-3.5 w-3.5" />}
-                                        {submission.status}
-                                    </Badge>
+                                    <SubmissionStatusBadge status={submission.status} />
                                 </div>
                             </CardHeader>
                             <CardContent className="space-y-0 px-0">
@@ -152,6 +141,56 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
                     {/* --- RIGHT: Actions & History --- */}
                     <div className="md:col-span-1 space-y-6">
 
+                        {/* 0. Archiver Actions (Visible only for archiver) */}
+                        {/* @ts-ignore - Role checking might need strict typing */}
+                        {auth.user.role?.key === 'archiver' && (
+                            <Card className="border-orange-200 bg-orange-50">
+                                <CardHeader className="pb-3">
+                                    <div className="flex items-center gap-2">
+                                        <Archive className="h-5 w-5 text-orange-600" />
+                                        <CardTitle className="text-lg text-orange-800">Archive Actions</CardTitle>
+                                    </div>
+                                </CardHeader>
+                                <CardContent>
+                                    <div className="space-y-4">
+                                        <p className="text-sm text-orange-700">
+                                            {(() => {
+                                                if (!submission.archived_at) return 'This submission is currently active (unarchived).';
+                                                const date = new Date(submission.archived_at);
+                                                return isValid(date)
+                                                    ? `Archived on ${format(date, 'PPP')}`
+                                                    : `Archived on ${submission.archived_at}`;
+                                            })()}
+                                        </p>
+                                        <Button
+                                            onClick={() => {
+                                                if (confirm(submission.archived_at ? 'Unarchive this submission?' : 'Archive this submission?')) {
+                                                    // @ts-ignore
+                                                    patch(route('admin.archives.toggle', submission.id));
+                                                }
+                                            }}
+                                            disabled={processing}
+                                            variant="outline"
+                                            className={cn(
+                                                "w-full border-orange-300 text-orange-700 hover:bg-orange-100 hover:text-orange-800",
+                                                submission.archived_at && "bg-orange-100"
+                                            )}
+                                        >
+                                            {submission.archived_at ? (
+                                                <>
+                                                    <Undo className="mr-2 h-4 w-4" /> Unarchive Submission
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Archive className="mr-2 h-4 w-4" /> Archive Submission
+                                                </>
+                                            )}
+                                        </Button>
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        )}
+
                         {/* 1. Action Card (Visible only if pending approval) */}
                         {myPendingApproval && (
                             <Alert className="border-primary/20 bg-primary/5">
@@ -161,21 +200,46 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
                                     <p className="text-sm text-gray-600 mb-3">
                                         This submission is waiting for your review (Step {myPendingApproval.order}).
                                     </p>
-                                    <div className="flex gap-2">
+                                    <div className="flex gap-2 flex-wrap">
                                         <Button
                                             onClick={() => openDialog('approved')}
-                                            className="w-full bg-primary hover:bg-primary/90 text-white"
+                                            className="flex-1 bg-primary hover:bg-primary/90 text-white"
                                         >
                                             <Check className="mr-2 h-4 w-4" /> Approve
                                         </Button>
                                         <Button
+                                            onClick={() => openDialog('returned')}
+                                            variant="secondary"
+                                            className="flex-1 bg-warning/20 text-warning-text hover:bg-warning/30"
+                                        >
+                                            <Undo className="mr-2 h-4 w-4" /> Revision
+                                        </Button>
+                                        <Button
                                             onClick={() => openDialog('rejected')}
                                             variant="destructive"
-                                            className="w-full"
+                                            className="flex-1"
                                         >
                                             <X className="mr-2 h-4 w-4" /> Reject
                                         </Button>
                                     </div>
+                                </AlertDescription>
+                            </Alert>
+                        )}
+
+                        {/* 1.5 Submitter Action: Edit if Returned */}
+                        {submission.status === 'returned' && auth.user.id === submission.user_id && (
+                            <Alert className="border-warning/20 bg-warning/5">
+                                <AlertCircle className="h-4 w-4 text-warning-text" />
+                                <AlertTitle className="text-warning-text font-semibold">Revision Requested</AlertTitle>
+                                <AlertDescription className="mt-2">
+                                    <p className="text-sm text-gray-600 mb-3">
+                                        This submission has been returned for revision. Please check the notes and update your submission.
+                                    </p>
+                                    <Button asChild className="w-full bg-warning text-white hover:bg-warning/90">
+                                        <Link href={route('submissions.edit', submission.id)}>
+                                            Edit Submission
+                                        </Link>
+                                    </Button>
                                 </AlertDescription>
                             </Alert>
                         )}
@@ -212,6 +276,7 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
                                                     )}>
                                                         {approval.status === 'approved' && <CheckCircle2 className="mr-1 h-3 w-3" />}
                                                         {approval.status === 'rejected' && <XCircle className="mr-1 h-3 w-3" />}
+                                                        {approval.status === 'returned' && <Undo className="mr-1 h-3 w-3" />}
                                                         {approval.status === 'pending' && <Clock className="mr-1 h-3 w-3" />}
                                                         {approval.status}
                                                     </Badge>
@@ -222,9 +287,10 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
                                                     )}
                                                 </div>
                                                 {approval.note && (
-                                                    <p className="text-sm text-gray-600 italic bg-gray-50 p-2 rounded mt-2">
-                                                        "{approval.note}"
-                                                    </p>
+                                                    <div
+                                                        className="text-sm text-gray-600 bg-gray-50 p-3 rounded mt-2 prose prose-sm max-w-none [&_p]:m-0 [&_ul]:my-1 [&_ol]:my-1"
+                                                        dangerouslySetInnerHTML={{ __html: approval.note }}
+                                                    />
                                                 )}
                                             </div>
                                         </div>
@@ -260,9 +326,24 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
                                                 <p className="text-sm font-medium text-gray-900">
                                                     {log.user.name}
                                                 </p>
-                                                <p className="text-sm text-gray-600 break-words">
-                                                    {log.description}
-                                                </p>
+                                                <div className="text-sm text-gray-600 break-words">
+                                                    {(() => {
+                                                        const notePrefix = "Note: ";
+                                                        if (log.description.includes(notePrefix) && (log.description.includes('<p>') || log.description.includes('<strong>'))) {
+                                                            const parts = log.description.split(notePrefix);
+                                                            return (
+                                                                <>
+                                                                    {parts[0]}{notePrefix}
+                                                                    <div
+                                                                        className="prose prose-sm max-w-none mt-1 bg-gray-50 p-2 rounded [&_p]:m-0"
+                                                                        dangerouslySetInnerHTML={{ __html: parts.slice(1).join(notePrefix) }}
+                                                                    />
+                                                                </>
+                                                            );
+                                                        }
+                                                        return log.description;
+                                                    })()}
+                                                </div>
                                                 <Badge variant="outline" className={cn(
                                                     "w-fit text-[10px] px-1.5 py-0 h-4 mt-1 capitalize font-normal border-transparent",
                                                     log.action === 'approved' && "bg-success/15 text-success-text",
@@ -291,21 +372,23 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
             <Dialog open={!!actionType} onOpenChange={(open) => !open && closeDialog()}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>{actionType === 'approved' ? 'Approve' : 'Reject'} Submission</DialogTitle>
+                        <DialogTitle className="capitalize">{actionType === 'returned' ? 'Request Revision' : (actionType + ' Submission')}</DialogTitle>
                         <DialogDescription>
-                            Are you sure you want to {actionType} this submission?
+                            {actionType === 'returned'
+                                ? 'This will return the submission to the user for revision. A note is required.'
+                                : `Are you sure you want to ${actionType} this submission?`
+                            }
                         </DialogDescription>
                     </DialogHeader>
 
                     <form onSubmit={submitApproval} className="space-y-4 py-4">
                         <div className="space-y-2">
-                            <Label htmlFor="note">Note / Comment (Optional)</Label>
-                            <Textarea
-                                id="note"
+                            <Label htmlFor="note">Note / Comment {actionType === 'returned' ? '(Required)' : '(Optional)'}</Label>
+                            <RichTextEditor
                                 value={data.note}
-                                onChange={(e) => setData('note', e.target.value)}
-                                placeholder="Add any remarks..."
-                                className="min-h-[100px] focus-visible:ring-primary focus-visible:border-primary"
+                                onChange={(val) => setData('note', val)}
+                                placeholder={actionType === 'returned' ? "Explain what needs to be revised..." : "Add any remarks..."}
+                                className="focus-within:ring-primary focus-within:border-primary"
                             />
                         </div>
 
@@ -314,15 +397,15 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
                             <Button
                                 type="submit"
                                 disabled={processing}
-                                variant={actionType === 'approved' ? 'default' : 'destructive'}
-                                className={actionType === 'approved' ? 'bg-primary hover:bg-primary/90' : ''}
+                                variant={actionType === 'rejected' ? 'destructive' : (actionType === 'returned' ? 'secondary' : 'default')}
+                                className={actionType === 'approved' ? 'bg-primary hover:bg-primary/90' : (actionType === 'returned' ? 'bg-warning/20 text-warning-text border-warning/20 hover:bg-warning/30' : '')}
                             >
-                                Confirm {actionType === 'approved' ? 'Approval' : 'Rejection'}
+                                Confirm {actionType === 'returned' ? 'Revision Request' : (actionType === 'approved' ? 'Approval' : 'Rejection')}
                             </Button>
                         </DialogFooter>
                     </form>
                 </DialogContent>
             </Dialog>
-        </AuthenticatedLayout>
+        </AuthenticatedLayout >
     );
 }

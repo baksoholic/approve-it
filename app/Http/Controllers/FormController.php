@@ -138,16 +138,29 @@ class FormController extends Controller
     /**
      * Display submissions for the specified form.
      */
-    public function submissions(Form $form)
+    public function submissions(\Illuminate\Http\Request $request, Form $form)
     {
+        $search = $request->input('search');
+
         $submissions = $form->submissions()
             ->with(['user', 'approvals.user'])
+            ->when($search, function ($query) use ($search) {
+                $query->where(function ($q) use ($search) {
+                    $q->whereHas('user', function ($uq) use ($search) {
+                        $uq->where('name', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%");
+                    })
+                        ->orWhere('subject', 'like', "%{$search}%");
+                });
+            })
             ->latest()
-            ->paginate(10);
+            ->paginate(10)
+            ->withQueryString();
 
         return Inertia::render('Admin/Forms/Submissions', [
             'form' => $form,
             'submissions' => $submissions,
+            'filters' => $request->only(['search']),
         ]);
     }
 

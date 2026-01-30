@@ -22,11 +22,23 @@ class AppServiceProvider extends ServiceProvider
     {
         Vite::prefetch(concurrency: 3);
 
+        // Enforce strict password rules globally
+        \Illuminate\Validation\Rules\Password::defaults(function () {
+            return \Illuminate\Validation\Rules\Password::min(8)
+                ->mixedCase()
+                ->numbers()
+                ->symbols()
+                ->uncompromised();
+        });
+
         if (\Illuminate\Support\Facades\Schema::hasTable('settings')) {
             $settings = \App\Models\Setting::all()->pluck('value', 'key');
 
+            // Google Drive filesystem config
             if (isset($settings['google_client_id'])) {
                 config(['filesystems.disks.google.clientId' => $settings['google_client_id']]);
+                // Also configure Socialite Google OAuth
+                config(['services.google.client_id' => $settings['google_client_id']]);
             }
             if (isset($settings['google_client_secret'])) {
                 try {
@@ -35,6 +47,8 @@ class AppServiceProvider extends ServiceProvider
                     $secret = $settings['google_client_secret'];
                 }
                 config(['filesystems.disks.google.clientSecret' => $secret]);
+                // Also configure Socialite Google OAuth
+                config(['services.google.client_secret' => $secret]);
             }
             if (isset($settings['google_refresh_token'])) {
                 try {
@@ -47,6 +61,9 @@ class AppServiceProvider extends ServiceProvider
             if (isset($settings['google_folder_id'])) {
                 config(['filesystems.disks.google.folderId' => $settings['google_folder_id']]);
             }
+
+            // Socialite redirect URI (from env or default)
+            config(['services.google.redirect' => env('GOOGLE_REDIRECT_URI', url('/auth/google/callback'))]);
         }
 
         try {

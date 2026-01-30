@@ -12,13 +12,15 @@ class Submission extends Model
     protected $fillable = [
         'form_id',
         'user_id',
+        'data',
         'status',
-        'current_step',
+        'subject',
+        'archived_at',
     ];
 
     protected $casts = [
-        'current_step' => 'integer',
-        'values' => 'array', // Assuming values might need casting if JSON? No, values are in separate table.
+        'data' => 'array',
+        'archived_at' => 'datetime',
     ];
 
     public function form()

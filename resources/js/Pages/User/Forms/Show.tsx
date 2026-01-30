@@ -24,8 +24,22 @@ interface Props extends PageProps {
 }
 
 export default function Show({ auth, form }: Props) {
+    // Inject Subject Field as the first field
+    const subjectField: any = { // Using any cast to avoid complete mock of FormField layout
+        id: -1,
+        name: 'subject',
+        label: 'Subject / Perihal',
+        description: 'Primary subject of this document (e.g. "Cuti Tahunan", "Pengajuan Dana")',
+        type: 'text',
+        required: true,
+        options: [],
+        order: -9999,
+        minLength: 5,
+        maxLength: 255,
+    };
+
     // Sort fields by order to ensure correct sequence
-    const sortedFields = [...form.fields].sort((a, b) => a.order - b.order);
+    const sortedFields = [subjectField, ...[...form.fields].sort((a, b) => a.order - b.order)];
 
     const [currentStep, setCurrentStep] = useState(0);
     const totalSteps = sortedFields.length;
@@ -50,6 +64,7 @@ export default function Show({ auth, form }: Props) {
     });
 
     const { data, setData, post, processing, errors, isDirty } = useForm({
+        subject: '',
         fields: initialFields,
     });
 
@@ -107,14 +122,19 @@ export default function Show({ auth, form }: Props) {
     };
 
     const getFieldValue = (fieldName: string) => {
+        if (fieldName === 'subject') return data.subject;
         return data.fields[fieldName];
     };
 
     const setFieldValue = (fieldName: string, value: any) => {
-        setData('fields', {
-            ...data.fields,
-            [fieldName]: value,
-        });
+        if (fieldName === 'subject') {
+            setData('subject', value);
+        } else {
+            setData('fields', {
+                ...data.fields,
+                [fieldName]: value,
+            });
+        }
     };
 
     const validateCurrentField = () => {
@@ -253,7 +273,9 @@ export default function Show({ auth, form }: Props) {
     };
 
     const isLastStep = currentStep === totalSteps - 1;
-    const currentFieldError = errors[`fields.${currentField?.name}` as keyof typeof errors];
+    const currentFieldError = currentField.name === 'subject'
+        ? errors.subject
+        : errors[`fields.${currentField?.name}` as keyof typeof errors];
 
     return (
         <AuthenticatedLayout header={false} showSidebar={false} noPadding={true} contentScrollable={false}>
@@ -281,7 +303,7 @@ export default function Show({ auth, form }: Props) {
             {/* Progress Bar */}
             <div className="fixed top-0 left-0 right-0 h-1 bg-gray-100 z-50">
                 <div
-                    className="h-full bg-blue-600 transition-all duration-300"
+                    className="h-full bg-primary transition-all duration-300"
                     style={{ width: `${((currentStep + 1) / totalSteps) * 100}%` }}
                 />
             </div>

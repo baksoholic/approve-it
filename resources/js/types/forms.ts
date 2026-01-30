@@ -39,12 +39,15 @@ export interface FormWithFields extends Form {
 
 export interface Submission {
     id: number;
+    user_id: number;
     created_at: string;
-    status: 'pending' | 'approved' | 'rejected';
+    status: 'pending' | 'approved' | 'rejected' | 'returned';
+    subject?: string | null;
     form: Form;
     approvals: any[]; // Define Approval type strictly if possible
     user?: { id: number; name: string; email: string };
     current_step?: number;
+    archived_at?: string | null;
 }
 
 export interface SubmissionValue {
@@ -59,7 +62,7 @@ export interface SubmissionValue {
 export interface Approval {
     id: number;
     user: { id: number; name: string; email: string };
-    status: 'pending' | 'approved' | 'rejected';
+    status: 'pending' | 'approved' | 'rejected' | 'returned';
     note?: string;
     order: number;
     updated_at: string;
