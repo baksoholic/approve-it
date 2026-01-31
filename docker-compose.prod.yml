@@ -38,10 +38,24 @@ services:
       MYSQL_PASSWORD: ${DB_PASSWORD}
       MYSQL_USER: ${DB_USERNAME}
       MYSQL_ALLOW_EMPTY_PASSWORD: 1
-    volumes:
-      - db_data:/var/lib/mysql
     networks:
       - app-network
+
+  scheduler:
+    image: ${IMAGE_NAME:-app-image}
+    container_name: scheduler
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - LOG_CHANNEL=stderr
+    volumes:
+      - ./storage:/var/www/storage
+    depends_on:
+      - app
+      - mysql
+    networks:
+      - app-network
+    command: /bin/sh -c "while [ true ]; do php artisan schedule:run --verbose --no-interaction & sleep 60; done"
 
 networks:
   app-network:
