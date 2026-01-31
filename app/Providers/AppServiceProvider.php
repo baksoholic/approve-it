@@ -31,39 +31,43 @@ class AppServiceProvider extends ServiceProvider
                 ->uncompromised();
         });
 
-        if (\Illuminate\Support\Facades\Schema::hasTable('settings')) {
-            $settings = \App\Models\Setting::all()->pluck('value', 'key');
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('settings')) {
+                $settings = \App\Models\Setting::all()->pluck('value', 'key');
 
-            // Google Drive filesystem config
-            if (isset($settings['google_client_id'])) {
-                config(['filesystems.disks.google.clientId' => $settings['google_client_id']]);
-                // Also configure Socialite Google OAuth
-                config(['services.google.client_id' => $settings['google_client_id']]);
-            }
-            if (isset($settings['google_client_secret'])) {
-                try {
-                    $secret = \Illuminate\Support\Facades\Crypt::decryptString($settings['google_client_secret']);
-                } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
-                    $secret = $settings['google_client_secret'];
+                // Google Drive filesystem config
+                if (isset($settings['google_client_id'])) {
+                    config(['filesystems.disks.google.clientId' => $settings['google_client_id']]);
+                    // Also configure Socialite Google OAuth
+                    config(['services.google.client_id' => $settings['google_client_id']]);
                 }
-                config(['filesystems.disks.google.clientSecret' => $secret]);
-                // Also configure Socialite Google OAuth
-                config(['services.google.client_secret' => $secret]);
-            }
-            if (isset($settings['google_refresh_token'])) {
-                try {
-                    $token = \Illuminate\Support\Facades\Crypt::decryptString($settings['google_refresh_token']);
-                } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
-                    $token = $settings['google_refresh_token'];
+                if (isset($settings['google_client_secret'])) {
+                    try {
+                        $secret = \Illuminate\Support\Facades\Crypt::decryptString($settings['google_client_secret']);
+                    } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
+                        $secret = $settings['google_client_secret'];
+                    }
+                    config(['filesystems.disks.google.clientSecret' => $secret]);
+                    // Also configure Socialite Google OAuth
+                    config(['services.google.client_secret' => $secret]);
                 }
-                config(['filesystems.disks.google.refreshToken' => $token]);
-            }
-            if (isset($settings['google_folder_id'])) {
-                config(['filesystems.disks.google.folderId' => $settings['google_folder_id']]);
-            }
+                if (isset($settings['google_refresh_token'])) {
+                    try {
+                        $token = \Illuminate\Support\Facades\Crypt::decryptString($settings['google_refresh_token']);
+                    } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
+                        $token = $settings['google_refresh_token'];
+                    }
+                    config(['filesystems.disks.google.refreshToken' => $token]);
+                }
+                if (isset($settings['google_folder_id'])) {
+                    config(['filesystems.disks.google.folderId' => $settings['google_folder_id']]);
+                }
 
-            // Socialite redirect URI (from env or default)
-            config(['services.google.redirect' => env('GOOGLE_REDIRECT_URI', url('/auth/google/callback'))]);
+                // Socialite redirect URI (from env or default)
+                config(['services.google.redirect' => env('GOOGLE_REDIRECT_URI', url('/auth/google/callback'))]);
+            }
+        } catch (\Exception $e) {
+            // Database might not be ready or configured, skip dynamic settings
         }
 
         try {
