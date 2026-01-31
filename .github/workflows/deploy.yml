@@ -76,6 +76,9 @@ jobs:
             # Export env vars for docker-compose
             export IMAGE_NAME=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
             
+            # Login to GHCR
+            echo ${{ secrets.CR_PAT }} | docker login ${{ env.REGISTRY }} -u ${{ github.actor }} --password-stdin
+            
             # Pull latest images
             docker compose -f docker-compose.prod.yml pull
             
