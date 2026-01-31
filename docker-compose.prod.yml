@@ -4,6 +4,8 @@ services:
     container_name: app
     restart: unless-stopped
     env_file: .env
+    environment:
+      - LOG_CHANNEL=stderr
     volumes:
       - ./storage:/var/www/storage
       - static_assets:/var/www/public-shared

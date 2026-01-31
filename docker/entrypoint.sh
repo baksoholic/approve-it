@@ -7,6 +7,24 @@ if [ -d /var/www/public-shared ]; then
     cp -R /var/www/public/* /var/www/public-shared/
 fi
 
+# Ensure storage directories exist (host volume might be empty)
+echo "Ensuring storage directories exist..."
+mkdir -p /var/www/storage/framework/cache
+mkdir -p /var/www/storage/framework/sessions
+mkdir -p /var/www/storage/framework/views
+mkdir -p /var/www/storage/app/public
+mkdir -p /var/www/storage/logs
+
+# Fix permissions
+echo "Fixing storage permissions..."
+# Check if www-data user exists (alpine standard)
+if id "www-data" >/dev/null 2>&1; then
+    chown -R www-data:www-data /var/www/storage
+    chmod -R 775 /var/www/storage
+else
+    chmod -R 777 /var/www/storage
+fi
+
 # Run migrations (only if we typically want to auto-migrate, valid for single instance)
 # Using `force` for production
 
