@@ -6,6 +6,15 @@ import { Label } from '@/Components/ui/label';
 import { Transition } from '@headlessui/react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { OtpDialog } from '@/Components/OtpDialog';
+import { PageProps } from '@/types';
+
+interface FormData {
+    _method: string;
+    name: string;
+    email: string;
+    avatar: File | null;
+    otp_token: string;
+}
 
 export default function UpdateProfileInformation({
     mustVerifyEmail,
@@ -16,17 +25,17 @@ export default function UpdateProfileInformation({
     status?: string;
     className?: string;
 }) {
-    const user = usePage().props.auth.user;
+    const user = usePage<PageProps>().props.auth.user;
     const [showOtpDialog, setShowOtpDialog] = useState(false);
     const [photoPreview, setPhotoPreview] = useState<string | null>(null);
     const photoInput = useRef<HTMLInputElement>(null);
 
     const { data, setData, post, errors, processing, recentlySuccessful, clearErrors } =
-        useForm({
+        useForm<FormData>({
             _method: 'PATCH',
             name: user.name,
             email: user.email,
-            avatar: null as File | null,
+            avatar: null,
             otp_token: '',
         });
 

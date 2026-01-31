@@ -6,13 +6,14 @@ import { Label } from '@/Components/ui/label';
 import { Transition } from '@headlessui/react';
 import { CheckCircle2, KeyRound, AlertCircle } from 'lucide-react';
 import { OtpDialog } from '@/Components/OtpDialog';
+import { PageProps } from '@/types';
 
 export default function UpdatePasswordForm({
     className = '',
 }: {
     className?: string;
 }) {
-    const user = usePage().props.auth.user;
+    const user = usePage<PageProps>().props.auth.user;
     const passwordInput = useRef<HTMLInputElement>(null);
     const currentPasswordInput = useRef<HTMLInputElement>(null);
     const [showOtpDialog, setShowOtpDialog] = useState(false);

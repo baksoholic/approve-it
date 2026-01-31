@@ -15,6 +15,7 @@ import {
 } from "@/Components/ui/alert-dialog";
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import { OtpDialog } from '@/Components/OtpDialog';
+import { PageProps } from '@/types';
 
 interface DeleteUserFormProps {
     className?: string;
@@ -23,7 +24,7 @@ interface DeleteUserFormProps {
 export default function DeleteUserForm({
     className = '',
 }: DeleteUserFormProps) {
-    const user = usePage().props.auth.user;
+    const user = usePage<PageProps>().props.auth.user;
     const [confirmingUserDeletion, setConfirmingUserDeletion] = useState(false);
     const [showOtpDialog, setShowOtpDialog] = useState(false);
     const passwordInput = useRef<HTMLInputElement>(null);
