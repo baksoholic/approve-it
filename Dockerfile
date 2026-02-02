@@ -50,6 +50,9 @@ RUN composer install --no-interaction --optimize-autoloader --no-dev --no-script
 # Copy application code POSTRUN to utilize cache
 COPY . /var/www
 
+# Copy frontend assets from builder stage
+COPY --from=frontend_builder /app/public/build /var/www/public/build
+
 # Run post-autoload-dump scripts if any (now that app code exists)
 RUN composer dump-autoload --optimize
 
