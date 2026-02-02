@@ -110,16 +110,37 @@ export default function FileUploadField({
                                 // In `QuestionRenderer`, `value` was `value` from props.
 
                                 // Type check logic from original:
-                                const fileName = typeof value === 'string' ? value.split('/').pop() : 'Attached File';
-                                const extension = fileName?.split('.').pop()?.toLowerCase();
+                                // Value can be: string path OR object {status, original_name}
+                                let fileName = 'Attached File';
+                                if (typeof value === 'object' && value !== null) {
+                                    if ('original_name' in value && value.original_name) {
+                                        fileName = value.original_name;
+                                    }
+                                } else if (typeof value === 'string') {
+                                    // Try to parse as JSON first
+                                    try {
+                                        const parsed = JSON.parse(value);
+                                        if (parsed && parsed.original_name) {
+                                            fileName = parsed.original_name;
+                                        } else {
+                                            fileName = value.split('/').pop() || 'Attached File';
+                                        }
+                                    } catch {
+                                        fileName = value.split('/').pop() || 'Attached File';
+                                    }
+                                }
+
+                                const extension = fileName.split('.').pop()?.toLowerCase();
                                 const isPdf = extension === 'pdf';
                                 const isImage = ['jpg', 'jpeg', 'png', 'webp'].includes(extension || '');
                                 const isWord = ['doc', 'docx'].includes(extension || '');
                                 const isExcel = ['xls', 'xlsx', 'csv'].includes(extension || '');
                                 const isPPT = ['ppt', 'pptx'].includes(extension || '');
 
-                                // For viewer, we might need a specific route or just public URL if public.
-                                // Attempt to use the same logic:
+                                // Download URL with inline parameter for direct file access
+                                const fileInlineUrl = `${fileDownloadUrl}?inline=1`;
+
+                                // For viewer page (documents that need dedicated viewer)
                                 const fileViewerUrl = route('submissions.view', {
                                     submission: submissionId,
                                     value: valueId
@@ -130,12 +151,12 @@ export default function FileUploadField({
                                         {isImage ? (
                                             <div className="rounded-lg overflow-hidden border border-gray-200 shadow-sm relative group bg-white">
                                                 <img
-                                                    src={fileViewerUrl}
+                                                    src={fileInlineUrl}
                                                     alt="Attachment"
                                                     className="w-full h-auto max-h-[400px] object-contain bg-gray-50"
                                                 />
                                                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
-                                                    <a href={fileViewerUrl} target="_blank" className="bg-white/90 text-gray-800 px-4 py-2 rounded-full shadow-lg font-medium text-sm hover:bg-white flex items-center gap-2">
+                                                    <a href={fileInlineUrl} target="_blank" className="bg-white/90 text-gray-800 px-4 py-2 rounded-full shadow-lg font-medium text-sm hover:bg-white flex items-center gap-2">
                                                         <ExternalLink className="w-4 h-4" /> View Full
                                                     </a>
                                                 </div>

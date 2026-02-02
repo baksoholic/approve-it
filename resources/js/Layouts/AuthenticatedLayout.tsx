@@ -1,6 +1,7 @@
 import ApplicationLogo from '@/Components/ApplicationLogo';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/Components/ui/sidebar";
 import { DashboardSidebar } from "@/Components/Sidebar03/app-sidebar";
+import { BottomNav } from "@/Components/BottomNav";
 import { Link, usePage } from '@inertiajs/react';
 import { PropsWithChildren, ReactNode, useEffect } from 'react';
 import { PageProps } from '@/types';
@@ -46,8 +47,8 @@ export default function Authenticated({
         <>
             {header !== false && (
                 <header className={cn("sticky top-0 z-50 flex h-16 shrink-0 items-center gap-2 border-b bg-white px-4")}>
-                    {showSidebar && <SidebarTrigger className="-ml-1" />}
-                    {showSidebar && <div className="w-px h-6 bg-gray-200 mx-2" />}
+                    {showSidebar && <SidebarTrigger className="-ml-1 hidden md:flex" />}
+                    {showSidebar && <div className="w-px h-6 bg-gray-200 mx-2 hidden md:block" />}
                     {header && typeof header !== 'boolean' && (
                         <div className="flex-1">
                             {header}
@@ -56,7 +57,12 @@ export default function Authenticated({
                 </header>
             )}
 
-            <main className={cn("flex-1", contentScrollable ? "overflow-y-auto" : "overflow-hidden", noPadding ? "p-0" : "p-6")}>
+            <main className={cn(
+                "flex-1",
+                contentScrollable ? "overflow-y-auto" : "overflow-hidden",
+                noPadding ? "" : "p-4 sm:p-6",
+                "pb-20 md:pb-4" // Extra padding bottom on mobile for bottom nav
+            )}>
                 {children}
             </main>
         </>
@@ -77,6 +83,7 @@ export default function Authenticated({
             <SidebarInset>
                 {mainContent}
             </SidebarInset>
+            <BottomNav />
             <Toaster richColors />
         </SidebarProvider>
     );

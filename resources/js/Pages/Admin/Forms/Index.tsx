@@ -17,7 +17,7 @@ import {
     TabsList,
     TabsTrigger,
 } from "@/Components/ui/tabs";
-import { MoreHorizontal, FileText, Trash2, AlertTriangle } from 'lucide-react';
+import { MoreHorizontal, FileText, Trash2, AlertTriangle, ArrowLeft } from 'lucide-react';
 import { EmptyState } from '@/Components/ui/empty-state';
 import { useState } from 'react';
 import { router } from '@inertiajs/react';
@@ -83,38 +83,60 @@ export default function Index({ auth, forms, trashedForms }: PageProps<{ forms: 
     return (
         <>
             <AuthenticatedLayout
-                header={<h2 className="font-semibold text-xl text-gray-800 leading-tight">Manage Forms</h2>}
+                header={
+                    <div className="flex items-center justify-between w-full gap-2">
+                        <h2 className="font-semibold text-lg sm:text-xl text-gray-800 leading-tight truncate">Manage Forms</h2>
+                        <Button variant="ghost" size="sm" className="h-8 gap-1 text-muted-foreground hover:bg-success/10 hover:text-success-text shrink-0" asChild>
+                            <Link href={route('user.forms.index')}>
+                                <ArrowLeft className="h-4 w-4" />
+                                <span className="hidden sm:inline">Back to Forms</span>
+                                <span className="sm:hidden">Back</span>
+                            </Link>
+                        </Button>
+                    </div>
+                }
             >
                 <Head title="Forms" />
 
                 <div className="py-6 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
 
                     <Tabs defaultValue="forms" className="w-full">
-                        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6 border-b border-gray-200">
-                            <TabsList className="bg-transparent p-0 h-auto justify-start border-b-0 w-full sm:w-auto -mb-px">
-                                <TabsTrigger
-                                    value="forms"
-                                    className="rounded-none bg-transparent border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-4 py-3 font-medium text-gray-500 hover:text-primary data-[state=active]:text-primary transition-colors"
-                                >
-                                    Forms
-                                </TabsTrigger>
-                                <TabsTrigger
-                                    value="trash"
-                                    className="rounded-none bg-transparent border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-4 py-3 font-medium text-gray-500 hover:text-primary data-[state=active]:text-primary transition-colors"
-                                >
-                                    Trash
-                                </TabsTrigger>
-                            </TabsList>
+                        <div className="flex flex-col gap-4 mb-6">
+                            {/* Tabs Row */}
+                            <div className="flex items-center justify-between gap-2 border-b border-gray-200 -mx-4 sm:mx-0 px-4 sm:px-0 overflow-x-auto">
+                                <TabsList className="bg-transparent p-0 h-auto justify-start border-b-0 -mb-px shrink-0">
+                                    <TabsTrigger
+                                        value="forms"
+                                        className="rounded-none bg-transparent border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-3 sm:px-4 py-3 font-medium text-sm text-gray-500 hover:text-primary data-[state=active]:text-primary transition-colors whitespace-nowrap"
+                                    >
+                                        Forms
+                                    </TabsTrigger>
+                                    <TabsTrigger
+                                        value="trash"
+                                        className="rounded-none bg-transparent border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-3 sm:px-4 py-3 font-medium text-sm text-gray-500 hover:text-primary data-[state=active]:text-primary transition-colors whitespace-nowrap"
+                                    >
+                                        Trash
+                                    </TabsTrigger>
+                                </TabsList>
 
-                            <div className="flex items-center mb-1">
+                                {/* Create Button - Desktop */}
                                 {auth.user.role?.key === 'superadmin' && (
-                                    <Button asChild>
+                                    <Button asChild className="hidden sm:inline-flex mb-1 shrink-0">
                                         <Link href={route('admin.forms.create')}>
                                             Create Form
                                         </Link>
                                     </Button>
                                 )}
                             </div>
+
+                            {/* Create Button - Mobile Full Width */}
+                            {auth.user.role?.key === 'superadmin' && (
+                                <Button asChild className="sm:hidden w-full">
+                                    <Link href={route('admin.forms.create')}>
+                                        Create Form
+                                    </Link>
+                                </Button>
+                            )}
                         </div>
 
                         <TabsContent value="forms" className="mt-0 outline-none">
@@ -137,12 +159,12 @@ export default function Index({ auth, forms, trashedForms }: PageProps<{ forms: 
                                                     </div>
                                                 </div>
 
-                                                <div className="flex items-center gap-3 shrink-0">
+                                                <div className="flex items-center gap-2 shrink-0">
                                                     <Badge
                                                         variant="secondary"
                                                         className={form.is_active
-                                                            ? "bg-green-50 text-green-700 hover:bg-green-100 border-0 font-normal hidden sm:inline-flex"
-                                                            : "bg-gray-50 text-gray-500 hover:bg-gray-100 border-0 font-normal hidden sm:inline-flex"
+                                                            ? "bg-green-50 text-green-700 hover:bg-green-100 border-0 font-normal text-[10px] sm:text-xs"
+                                                            : "bg-gray-50 text-gray-500 hover:bg-gray-100 border-0 font-normal text-[10px] sm:text-xs"
                                                         }
                                                     >
                                                         {form.is_active ? 'Active' : 'Inactive'}
@@ -242,12 +264,12 @@ export default function Index({ auth, forms, trashedForms }: PageProps<{ forms: 
                                                     </div>
                                                 </div>
 
-                                                <div className="flex items-center gap-3 shrink-0">
+                                                <div className="flex items-center gap-2 shrink-0">
                                                     <Badge
                                                         variant="secondary"
-                                                        className="bg-gray-100 text-gray-600 hover:bg-gray-200 border-0 font-normal hidden sm:inline-flex"
+                                                        className="bg-gray-100 text-gray-600 hover:bg-gray-200 border-0 font-normal text-[10px] sm:text-xs"
                                                     >
-                                                        Draft
+                                                        Trashed
                                                     </Badge>
 
                                                     <DropdownMenu>

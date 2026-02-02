@@ -70,14 +70,15 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
     return (
         <AuthenticatedLayout
             header={
-                <div className="flex items-center justify-between">
-                    <h2 className="font-semibold text-xl text-gray-800 leading-tight">
+                <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-semibold text-base sm:text-xl text-gray-800 leading-tight truncate">
                         Submission #{submission.id}
                     </h2>
-                    <Button variant="ghost" size="sm" className="h-8 gap-1 text-muted-foreground hover:bg-success/10 hover:text-success-text" asChild>
+                    <Button variant="ghost" size="sm" className="h-8 gap-1 text-muted-foreground hover:bg-success/10 hover:text-success-text shrink-0" asChild>
                         <Link href={backRoute}>
                             <ArrowLeft className="h-4 w-4" />
-                            Back to {backLabel}
+                            <span className="hidden sm:inline">Back to {backLabel}</span>
+                            <span className="sm:hidden">Back</span>
                         </Link>
                     </Button>
                 </div>
@@ -85,22 +86,24 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
         >
             <Head title={`Submission #${submission.id}`} />
 
-            <div className="py-6 max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
+            <div className="py-4 sm:py-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4 sm:space-y-6">
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
                     {/* --- LEFT: Submission Details --- */}
-                    <div className="md:col-span-2 space-y-6 min-w-0">
+                    <div className="md:col-span-2 space-y-4 sm:space-y-6 min-w-0">
                         <Card className="border-none shadow-sm bg-white">
-                            <CardHeader>
-                                <div className="flex justify-between items-start">
-                                    <div>
-                                        <CardTitle className="text-xl">Submission #{submission.id}</CardTitle>
-                                        <CardDescription>{submission.form.name} • by {submission.user.name}</CardDescription>
+                            <CardHeader className="p-4 sm:p-6">
+                                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 sm:gap-4">
+                                    <div className="min-w-0 flex-1">
+                                        <CardTitle className="text-lg sm:text-xl truncate">{submission.subject || 'No Subject'}</CardTitle>
+                                        <CardDescription className="text-xs sm:text-sm truncate">
+                                            #{submission.id} • {submission.form.name} • by {submission.user.name}
+                                        </CardDescription>
                                     </div>
-                                    <SubmissionStatusBadge status={submission.status} />
+                                    <SubmissionStatusBadge status={submission.status} className="shrink-0 self-start" />
                                 </div>
                             </CardHeader>
-                            <CardContent className="space-y-0 px-0">
+                            <CardContent className="space-y-0 px-0 sm:px-0">
                                 {/* Render Form Fields */}
                                 <div className="divide-y divide-gray-100">
                                     {submission.form.fields.map((field, index) => {
@@ -139,21 +142,21 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
                     </div>
 
                     {/* --- RIGHT: Actions & History --- */}
-                    <div className="md:col-span-1 space-y-6">
+                    <div className="md:col-span-1 space-y-4 sm:space-y-6">
 
                         {/* 0. Archiver Actions (Visible only for archiver) */}
                         {/* @ts-ignore - Role checking might need strict typing */}
                         {auth.user.role?.key === 'archiver' && (
                             <Card className="border-orange-200 bg-orange-50">
-                                <CardHeader className="pb-3">
+                                <CardHeader className="p-4 sm:p-6 pb-2 sm:pb-3">
                                     <div className="flex items-center gap-2">
-                                        <Archive className="h-5 w-5 text-orange-600" />
-                                        <CardTitle className="text-lg text-orange-800">Archive Actions</CardTitle>
+                                        <Archive className="h-4 w-4 sm:h-5 sm:w-5 text-orange-600" />
+                                        <CardTitle className="text-base sm:text-lg text-orange-800">Archive Actions</CardTitle>
                                     </div>
                                 </CardHeader>
-                                <CardContent>
-                                    <div className="space-y-4">
-                                        <p className="text-sm text-orange-700">
+                                <CardContent className="p-4 sm:p-6 pt-0 sm:pt-0">
+                                    <div className="space-y-3 sm:space-y-4">
+                                        <p className="text-xs sm:text-sm text-orange-700">
                                             {(() => {
                                                 if (!submission.archived_at) return 'This submission is currently active (unarchived).';
                                                 const date = new Date(submission.archived_at);
@@ -171,18 +174,19 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
                                             }}
                                             disabled={processing}
                                             variant="outline"
+                                            size="sm"
                                             className={cn(
-                                                "w-full border-orange-300 text-orange-700 hover:bg-orange-100 hover:text-orange-800",
+                                                "w-full border-orange-300 text-orange-700 hover:bg-orange-100 hover:text-orange-800 h-9 sm:h-10",
                                                 submission.archived_at && "bg-orange-100"
                                             )}
                                         >
                                             {submission.archived_at ? (
                                                 <>
-                                                    <Undo className="mr-2 h-4 w-4" /> Unarchive Submission
+                                                    <Undo className="mr-2 h-4 w-4" /> Unarchive
                                                 </>
                                             ) : (
                                                 <>
-                                                    <Archive className="mr-2 h-4 w-4" /> Archive Submission
+                                                    <Archive className="mr-2 h-4 w-4" /> Archive
                                                 </>
                                             )}
                                         </Button>
@@ -246,49 +250,49 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
 
                         {/* 2. Approval Workflow (Moved Up) */}
                         <Card>
-                            <CardHeader>
-                                <CardTitle className="text-lg">Approval Workflow</CardTitle>
+                            <CardHeader className="p-4 sm:p-6">
+                                <CardTitle className="text-base sm:text-lg">Approval Workflow</CardTitle>
                             </CardHeader>
-                            <CardContent>
-                                <div className="space-y-4">
+                            <CardContent className="p-4 sm:p-6 pt-0 sm:pt-0">
+                                <div className="space-y-3 sm:space-y-4">
                                     {submission.approvals.map((approval) => (
                                         <div key={approval.id} className={cn(
-                                            "flex items-start gap-4 p-3 rounded-lg border",
+                                            "flex items-start gap-3 sm:gap-4 p-2.5 sm:p-3 rounded-lg border",
                                             approval.id === myPendingApproval?.id ? "bg-primary/5 border-primary/20 ring-1 ring-primary/20" : "bg-white border-gray-100"
                                         )}>
                                             <div className={`mt-1 h-2 w-2 rounded-full ring-4 ring-opacity-20 flex-shrink-0 ${approval.status === 'approved' ? 'bg-green-500 ring-green-500' :
                                                 approval.status === 'rejected' ? 'bg-red-500 ring-red-500' :
                                                     'bg-yellow-500 ring-yellow-500'
                                                 }`} />
-                                            <div className="flex-1 space-y-1">
-                                                <div className="flex items-center justify-between">
-                                                    <p className="font-medium text-sm">{approval.user.name}</p>
-                                                    <span className="text-xs text-gray-500">
+                                            <div className="flex-1 space-y-1 min-w-0">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <p className="font-medium text-xs sm:text-sm truncate">{approval.user.name}</p>
+                                                    <span className="text-[10px] sm:text-xs text-gray-500 shrink-0">
                                                         Step {approval.order}
                                                     </span>
                                                 </div>
-                                                <div className="flex items-center gap-2">
+                                                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                                                     <Badge variant="outline" className={cn(
-                                                        "text-xs capitalize font-normal border-transparent",
+                                                        "text-[10px] sm:text-xs capitalize font-normal border-transparent",
                                                         approval.status === 'approved' && "bg-success/15 text-success-text",
                                                         approval.status === 'rejected' && "bg-destructive/15 text-destructive-text",
                                                         approval.status === 'pending' && "bg-warning/15 text-warning-text"
                                                     )}>
-                                                        {approval.status === 'approved' && <CheckCircle2 className="mr-1 h-3 w-3" />}
-                                                        {approval.status === 'rejected' && <XCircle className="mr-1 h-3 w-3" />}
-                                                        {approval.status === 'returned' && <Undo className="mr-1 h-3 w-3" />}
-                                                        {approval.status === 'pending' && <Clock className="mr-1 h-3 w-3" />}
+                                                        {approval.status === 'approved' && <CheckCircle2 className="mr-1 h-2.5 w-2.5 sm:h-3 sm:w-3" />}
+                                                        {approval.status === 'rejected' && <XCircle className="mr-1 h-2.5 w-2.5 sm:h-3 sm:w-3" />}
+                                                        {approval.status === 'returned' && <Undo className="mr-1 h-2.5 w-2.5 sm:h-3 sm:w-3" />}
+                                                        {approval.status === 'pending' && <Clock className="mr-1 h-2.5 w-2.5 sm:h-3 sm:w-3" />}
                                                         {approval.status}
                                                     </Badge>
                                                     {approval.status !== 'pending' && (
-                                                        <span className="text-xs text-gray-400">
-                                                            {format(new Date(approval.updated_at), 'PPP p')}
+                                                        <span className="text-[10px] sm:text-xs text-gray-400">
+                                                            {format(new Date(approval.updated_at), 'MMM d, yy')}
                                                         </span>
                                                     )}
                                                 </div>
                                                 {approval.note && (
                                                     <div
-                                                        className="text-sm text-gray-600 bg-gray-50 p-3 rounded mt-2 prose prose-sm max-w-none [&_p]:m-0 [&_ul]:my-1 [&_ol]:my-1"
+                                                        className="text-xs sm:text-sm text-gray-600 bg-gray-50 p-2 sm:p-3 rounded mt-2 prose prose-sm max-w-none [&_p]:m-0 [&_ul]:my-1 [&_ol]:my-1"
                                                         dangerouslySetInnerHTML={{ __html: approval.note }}
                                                     />
                                                 )}
@@ -301,32 +305,32 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
 
                         {/* 3. Audit Log (Moved Down) */}
                         <Card>
-                            <CardHeader>
+                            <CardHeader className="p-4 sm:p-6">
                                 <div className="flex items-center gap-2">
-                                    <Activity className="h-5 w-5 text-blue-600" />
-                                    <CardTitle className="text-lg">Audit Trail</CardTitle>
+                                    <Activity className="h-4 w-4 sm:h-5 sm:w-5 text-blue-600" />
+                                    <CardTitle className="text-base sm:text-lg">Audit Trail</CardTitle>
                                 </div>
-                                <CardDescription>Full history of changes</CardDescription>
+                                <CardDescription className="text-xs sm:text-sm">Full history of changes</CardDescription>
                             </CardHeader>
-                            <CardContent>
-                                <div className="relative border-l border-gray-200 ml-3 space-y-8 pb-4">
+                            <CardContent className="p-4 sm:p-6 pt-0 sm:pt-0">
+                                <div className="relative border-l border-gray-200 ml-2 sm:ml-3 space-y-6 sm:space-y-8 pb-4">
                                     {submission.activity_logs.map((log) => (
-                                        <div key={log.id} className="relative pl-6">
+                                        <div key={log.id} className="relative pl-4 sm:pl-6">
                                             {/* Dot */}
-                                            <span className={`absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-white ${log.action === 'created' ? 'bg-blue-500' :
+                                            <span className={`absolute -left-[5px] top-1.5 h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full ring-2 sm:ring-4 ring-white ${log.action === 'created' ? 'bg-blue-500' :
                                                 log.action === 'approved' ? 'bg-green-500' :
                                                     log.action === 'rejected' ? 'bg-red-500' :
                                                         'bg-gray-400'
                                                 }`} />
 
-                                            <div className="flex flex-col gap-1">
-                                                <span className="text-xs text-gray-400 font-mono">
+                                            <div className="flex flex-col gap-0.5 sm:gap-1">
+                                                <span className="text-[10px] sm:text-xs text-gray-400 font-mono">
                                                     {format(new Date(log.created_at), 'MMM d, p')}
                                                 </span>
-                                                <p className="text-sm font-medium text-gray-900">
+                                                <p className="text-xs sm:text-sm font-medium text-gray-900">
                                                     {log.user.name}
                                                 </p>
-                                                <div className="text-sm text-gray-600 break-words">
+                                                <div className="text-xs sm:text-sm text-gray-600 break-words">
                                                     {(() => {
                                                         const notePrefix = "Note: ";
                                                         if (log.description.includes(notePrefix) && (log.description.includes('<p>') || log.description.includes('<strong>'))) {
@@ -335,7 +339,7 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
                                                                 <>
                                                                     {parts[0]}{notePrefix}
                                                                     <div
-                                                                        className="prose prose-sm max-w-none mt-1 bg-gray-50 p-2 rounded [&_p]:m-0"
+                                                                        className="prose prose-sm max-w-none mt-1 bg-gray-50 p-1.5 sm:p-2 rounded [&_p]:m-0 text-xs"
                                                                         dangerouslySetInnerHTML={{ __html: parts.slice(1).join(notePrefix) }}
                                                                     />
                                                                 </>
@@ -345,7 +349,7 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
                                                     })()}
                                                 </div>
                                                 <Badge variant="outline" className={cn(
-                                                    "w-fit text-[10px] px-1.5 py-0 h-4 mt-1 capitalize font-normal border-transparent",
+                                                    "w-fit text-[10px] px-1.5 py-0 h-4 mt-0.5 sm:mt-1 capitalize font-normal border-transparent",
                                                     log.action === 'approved' && "bg-success/15 text-success-text",
                                                     log.action === 'rejected' && "bg-destructive/15 text-destructive-text",
                                                     log.action === 'created' && "bg-blue-50 text-blue-600"

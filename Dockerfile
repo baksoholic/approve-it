@@ -41,17 +41,17 @@ COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www
 
-# Copy existing application directory contents
+# Copy Composer files first to cache dependencies
+COPY composer.json composer.lock ./
+
+# Install dependencies (no scripts yet)
+RUN composer install --no-interaction --optimize-autoloader --no-dev --no-scripts
+
+# Copy application code POSTRUN to utilize cache
 COPY . /var/www
 
-# Copy frontend assets
-COPY --from=frontend_builder /app/public/build /var/www/public/build
-
-# Copy custom PHP configuration
-COPY .php_config/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
-
-# Install dependencies
-RUN composer install --no-interaction --optimize-autoloader --no-dev
+# Run post-autoload-dump scripts if any (now that app code exists)
+RUN composer dump-autoload --optimize
 
 # Set permissions
 RUN chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache

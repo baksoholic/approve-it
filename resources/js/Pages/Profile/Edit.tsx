@@ -15,6 +15,14 @@ import {
     TabsList,
     TabsTrigger,
 } from "@/Components/ui/tabs"
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/Components/ui/select"
+import { useState } from 'react';
 
 export default function Edit({
     auth,
@@ -22,6 +30,8 @@ export default function Edit({
     status,
     sessions,
 }: PageProps<{ mustVerifyEmail: boolean; status?: string; sessions: Session[] }>) {
+    const [activeTab, setActiveTab] = useState("general");
+
     return (
         <AuthenticatedLayout
             header={<h2 className="font-semibold text-xl text-gray-800 leading-tight">Account Settings</h2>}
@@ -29,13 +39,46 @@ export default function Edit({
             <Head title="Account Settings" />
 
             <div className="py-10 max-w-7xl mx-auto sm:px-6 lg:px-8">
-                <Tabs defaultValue="general" className="w-full">
+                <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                     <div className="flex flex-col md:flex-row gap-8">
                         {/* Sidebar / Tabs List */}
                         <aside className="md:w-64 flex-shrink-0">
-                            <div className="sticky top-8 space-y-1">
-                                <h3 className="font-semibold text-lg text-gray-900 px-4 mb-4 hidden md:block">Settings</h3>
-                                <TabsList className="flex flex-col h-auto bg-transparent p-0 space-y-1 w-full items-stretch">
+                            <div className="sticky top-8 space-y-4">
+                                <h3 className="font-semibold text-lg text-gray-900 px-1 hidden md:block">Settings</h3>
+
+                                {/* Mobile Dropdown Navigation */}
+                                <div className="block md:hidden w-full">
+                                    <Select value={activeTab} onValueChange={setActiveTab}>
+                                        <SelectTrigger className="w-full bg-white">
+                                            <SelectValue placeholder="Select setting" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="general">
+                                                <div className="flex items-center">
+                                                    <User className="h-4 w-4 mr-2" /> General
+                                                </div>
+                                            </SelectItem>
+                                            <SelectItem value="security">
+                                                <div className="flex items-center">
+                                                    <ShieldCheck className="h-4 w-4 mr-2" /> Security
+                                                </div>
+                                            </SelectItem>
+                                            <SelectItem value="integrations">
+                                                <div className="flex items-center">
+                                                    <Link2 className="h-4 w-4 mr-2" /> Connected Accounts
+                                                </div>
+                                            </SelectItem>
+                                            <SelectItem value="danger" className="text-red-600 focus:text-red-600">
+                                                <div className="flex items-center">
+                                                    <UserMinus className="h-4 w-4 mr-2" /> Danger Zone
+                                                </div>
+                                            </SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+
+                                {/* Desktop Tabs Navigation */}
+                                <TabsList className="hidden md:flex flex-col h-auto bg-transparent p-0 space-y-1 w-full items-stretch">
                                     <TabsTrigger
                                         value="general"
                                         className="justify-start px-4 py-2.5 h-auto text-sm font-medium rounded-lg data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100/50 transition-all text-left"
@@ -80,7 +123,7 @@ export default function Edit({
                                 </div>
                                 <Separator />
                                 <Card className="border shadow-none">
-                                    <CardContent className="p-6">
+                                    <CardContent className="p-4 sm:p-6">
                                         <UpdateProfileInformationForm
                                             mustVerifyEmail={mustVerifyEmail}
                                             status={status}
@@ -98,13 +141,13 @@ export default function Edit({
                                 </div>
                                 <Separator />
                                 <Card className="border shadow-none">
-                                    <CardContent className="p-6">
+                                    <CardContent className="p-4 sm:p-6">
                                         <UpdatePasswordForm className="max-w-xl" />
                                     </CardContent>
                                 </Card>
 
                                 <Card className="border shadow-none">
-                                    <CardContent className="p-6">
+                                    <CardContent className="p-4 sm:p-6">
                                         <LogoutOtherBrowserSessionsForm sessions={sessions} className="max-w-xl" />
                                     </CardContent>
                                 </Card>
@@ -118,7 +161,7 @@ export default function Edit({
                                 </div>
                                 <Separator />
                                 <Card className="border shadow-none">
-                                    <CardContent className="p-6">
+                                    <CardContent className="p-4 sm:p-6">
                                         <LinkedAccountsForm className="max-w-xl" />
                                     </CardContent>
                                 </Card>
@@ -132,7 +175,7 @@ export default function Edit({
                                 </div>
                                 <Separator />
                                 <Card className="border-red-100 shadow-none bg-red-50/10">
-                                    <CardContent className="p-6">
+                                    <CardContent className="p-4 sm:p-6">
                                         <DeleteUserForm className="max-w-xl" />
                                     </CardContent>
                                 </Card>

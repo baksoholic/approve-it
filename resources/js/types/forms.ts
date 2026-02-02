@@ -88,6 +88,7 @@ export interface IncomingApproval {
     id: number;
     submission: {
         id: number;
+        subject?: string | null;
         user: { name: string };
         form: { name: string };
         created_at: string;

@@ -1,5 +1,5 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, router } from '@inertiajs/react';
+import { Head, router, Link } from '@inertiajs/react';
 import { PageProps, PaginatedData } from '@/types';
 import { Form, Submission, IncomingApproval } from '@/types/forms';
 import { useState, useEffect } from 'react';
@@ -20,7 +20,7 @@ import {
     SelectValue,
 } from '@/Components/ui/select';
 import { ButtonGroup } from "@/Components/ui/button-group";
-import { Search, Filter, LayoutGrid, List } from 'lucide-react';
+import { Search, Filter, LayoutGrid, List, Settings2 } from 'lucide-react';
 
 // Import Partials
 import AvailableFormsList from './Partials/AvailableFormsList';
@@ -96,7 +96,20 @@ export default function FormsIndex({ auth, forms, mySubmissions, incomingApprova
 
     return (
         <AuthenticatedLayout
-            header={<h2 className="font-semibold text-xl text-gray-800 leading-tight">Forms & Approvals</h2>}
+            header={
+                <div className="flex items-center justify-between w-full">
+                    <h2 className="font-semibold text-lg sm:text-xl text-gray-800 leading-tight truncate">Forms & Approvals</h2>
+                    {/* Manage Forms button for superadmin/archiver */}
+                    {(auth.user.role?.key === 'superadmin' || auth.user.role?.key === 'archiver') && (
+                        <Button variant="ghost" size="sm" className="h-8 gap-1 text-muted-foreground hover:bg-primary/10 hover:text-primary" asChild>
+                            <Link href={route('admin.forms.index')}>
+                                <Settings2 className="h-4 w-4" />
+                                <span className="hidden sm:inline">Manage Forms</span>
+                            </Link>
+                        </Button>
+                    )}
+                </div>
+            }
             showSidebar={true}
         >
             <Head title="Forms & Approvals" />
@@ -105,45 +118,47 @@ export default function FormsIndex({ auth, forms, mySubmissions, incomingApprova
                 <div className="space-y-8">
 
                     <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
-                        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
-                            {/* Tabs with border */}
-                            <div className="border-b border-gray-200 -mb-px">
-                                <TabsList className="bg-transparent p-0 h-auto justify-start border-b-0 w-full sm:w-auto">
-                                    <TabsTrigger
-                                        value="forms"
-                                        className="rounded-none bg-transparent border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-4 py-3 font-medium text-gray-500 hover:text-primary data-[state=active]:text-primary transition-colors"
-                                    >
-                                        Available Forms
-                                    </TabsTrigger>
-                                    <TabsTrigger
-                                        value="my-submissions"
-                                        className="rounded-none bg-transparent border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-4 py-3 font-medium text-gray-500 hover:text-primary data-[state=active]:text-primary transition-colors"
-                                    >
-                                        My Submissions
-                                    </TabsTrigger>
-                                    <TabsTrigger
-                                        value="approvals"
-                                        className="rounded-none bg-transparent border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-4 py-3 font-medium text-gray-500 hover:text-primary data-[state=active]:text-primary transition-colors"
-                                    >
-                                        Incoming Approvals
-                                        {(incomingApprovals.total > 0) && (
-                                            <Badge variant="secondary" className="ml-2 h-5 w-5 p-0 flex items-center justify-center rounded-full text-[10px] text-white">
-                                                {incomingApprovals.total}
-                                            </Badge>
-                                        )}
-                                    </TabsTrigger>
-                                    <TabsTrigger
-                                        value="history"
-                                        className="rounded-none bg-transparent border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-4 py-3 font-medium text-gray-500 hover:text-primary data-[state=active]:text-primary transition-colors"
-                                    >
-                                        History
-                                    </TabsTrigger>
-                                </TabsList>
+                        <div className="flex flex-col gap-4 mb-6">
+                            {/* Tabs with horizontal scroll on mobile */}
+                            <div className="-mx-4 sm:mx-0 border-b border-gray-200">
+                                <div className="overflow-x-auto scrollbar-hide [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                                    <TabsList className="bg-transparent p-0 h-auto justify-start border-b-0 w-max sm:w-auto px-4 sm:px-0">
+                                        <TabsTrigger
+                                            value="forms"
+                                            className="rounded-none bg-transparent border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-3 sm:px-4 py-3 font-medium text-sm text-gray-500 hover:text-primary data-[state=active]:text-primary transition-colors whitespace-nowrap"
+                                        >
+                                            Forms
+                                        </TabsTrigger>
+                                        <TabsTrigger
+                                            value="my-submissions"
+                                            className="rounded-none bg-transparent border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-3 sm:px-4 py-3 font-medium text-sm text-gray-500 hover:text-primary data-[state=active]:text-primary transition-colors whitespace-nowrap"
+                                        >
+                                            Submissions
+                                        </TabsTrigger>
+                                        <TabsTrigger
+                                            value="approvals"
+                                            className="rounded-none bg-transparent border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-3 sm:px-4 py-3 font-medium text-sm text-gray-500 hover:text-primary data-[state=active]:text-primary transition-colors whitespace-nowrap"
+                                        >
+                                            Approvals
+                                            {(incomingApprovals.total > 0) && (
+                                                <Badge variant="secondary" className="ml-1.5 h-5 min-w-[20px] px-1.5 flex items-center justify-center rounded-full text-[10px] text-white">
+                                                    {incomingApprovals.total}
+                                                </Badge>
+                                            )}
+                                        </TabsTrigger>
+                                        <TabsTrigger
+                                            value="history"
+                                            className="rounded-none bg-transparent border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-3 sm:px-4 py-3 font-medium text-sm text-gray-500 hover:text-primary data-[state=active]:text-primary transition-colors whitespace-nowrap"
+                                        >
+                                            History
+                                        </TabsTrigger>
+                                    </TabsList>
+                                </div>
                             </div>
 
                             {/* Search, Filters, and View Toggle */}
-                            <div className="flex items-center gap-2">
-                                <div className="relative w-full sm:w-64">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <div className="relative flex-1 min-w-[150px] sm:flex-none sm:w-64">
                                     <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                                     <Input
                                         placeholder="Search..."
@@ -154,7 +169,7 @@ export default function FormsIndex({ auth, forms, mySubmissions, incomingApprova
                                 </div>
                                 {activeTab !== 'forms' && (
                                     <Select value={statusFilter} onValueChange={handleStatusChange}>
-                                        <SelectTrigger className="w-[140px] bg-white focus:ring-primary focus:border-primary">
+                                        <SelectTrigger className="w-[120px] sm:w-[140px] bg-white focus:ring-primary focus:border-primary">
                                             <div className="flex items-center gap-2">
                                                 <Filter className="h-4 w-4 text-muted-foreground" />
                                                 <SelectValue placeholder="Status" />

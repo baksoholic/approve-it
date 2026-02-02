@@ -59,16 +59,87 @@ export default function IncomingApprovalsList({ approvals }: IncomingApprovalsLi
     return (
         <>
             <Card>
-                <CardHeader>
-                    <CardTitle>Incoming Approvals</CardTitle>
-                    <CardDescription>Documents requiring your review and approval.</CardDescription>
+                <CardHeader className="p-4 sm:p-6">
+                    <CardTitle className="text-base sm:text-lg">Incoming Approvals</CardTitle>
+                    <CardDescription className="text-xs sm:text-sm">Documents requiring your review and approval.</CardDescription>
                 </CardHeader>
                 <CardContent className="p-0">
-                    <div className="overflow-x-auto">
+                    {/* Mobile Card Layout */}
+                    <div className="sm:hidden divide-y divide-slate-100">
+                        {approvals.data.map((approval) => (
+                            <div key={approval.id} className="p-4">
+                                <div className="flex items-start justify-between gap-3 mb-3">
+                                    <div className="flex-1 min-w-0">
+                                        <p className="font-medium text-foreground truncate">{approval.submission.subject || 'No Subject'}</p>
+                                        <Link
+                                            href={route('submissions.show', [approval.submission.id, { source: 'approvals' }])}
+                                            className="text-xs text-primary hover:underline truncate block"
+                                        >
+                                            {approval.submission.form?.name || 'Unknown Form'}
+                                        </Link>
+                                        <p className="text-xs text-slate-500 mt-1">
+                                            by {approval.submission.user.name}
+                                        </p>
+                                        <p className="text-xs text-slate-400 mt-0.5">
+                                            {new Date(approval.submission.created_at).toLocaleDateString('id-ID', {
+                                                day: 'numeric',
+                                                month: 'short',
+                                                year: 'numeric'
+                                            })}
+                                        </p>
+                                    </div>
+                                    <Badge variant="outline" className="text-muted-foreground font-normal text-[10px] shrink-0">
+                                        #{approval.submission.id}
+                                    </Badge>
+                                </div>
+                                {/* Action Buttons */}
+                                <div className="flex gap-2">
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="flex-1 h-9"
+                                        asChild
+                                    >
+                                        <Link href={route('submissions.show', [approval.submission.id, { source: 'approvals' }])}>
+                                            <Eye className="h-4 w-4 mr-1.5" />
+                                            View
+                                        </Link>
+                                    </Button>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-9 px-3 text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30"
+                                        onClick={() => openApprovalDialog(approval, 'rejected')}
+                                    >
+                                        <X className="h-4 w-4" />
+                                    </Button>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-9 px-3 text-success hover:bg-success/10 hover:text-success border-success/30"
+                                        onClick={() => openApprovalDialog(approval, 'approved')}
+                                    >
+                                        <Check className="h-4 w-4" />
+                                    </Button>
+                                </div>
+                            </div>
+                        ))}
+                        {approvals.data.length === 0 && (
+                            <EmptyState
+                                icon={Inbox}
+                                title="No pending approvals"
+                                description="You have no documents waiting for your approval."
+                                className="py-12"
+                            />
+                        )}
+                    </div>
+
+                    {/* Desktop Table Layout */}
+                    <div className="hidden sm:block overflow-x-auto">
                         <table className="w-full text-sm">
                             <thead>
                                 <tr className="border-b bg-slate-50/50 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                                    <th className="px-6 py-4">Form</th>
+                                    <th className="px-6 py-4">Subject / Form</th>
                                     <th className="px-6 py-4">Submitter</th>
                                     <th className="px-6 py-4">Date</th>
                                     <th className="pl-6 pr-8 py-4 text-right">Actions</th>
@@ -77,11 +148,14 @@ export default function IncomingApprovalsList({ approvals }: IncomingApprovalsLi
                             <tbody className="divide-y divide-slate-100">
                                 {approvals.data.map((approval) => (
                                     <tr key={approval.id} className="hover:bg-muted/50 transition-colors">
-                                        <td className="px-6 py-4 font-medium text-foreground">
+                                        <td className="px-6 py-4">
                                             <div className="flex items-center gap-2">
-                                                <Link href={route('submissions.show', [approval.submission.id, { source: 'approvals' }])} className="hover:underline text-primary">
-                                                    {approval.submission.form?.name || 'Unknown Form'}
-                                                </Link>
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="font-medium text-foreground">{approval.submission.subject || 'No Subject'}</p>
+                                                    <Link href={route('submissions.show', [approval.submission.id, { source: 'approvals' }])} className="hover:underline text-primary text-xs">
+                                                        {approval.submission.form?.name || 'Unknown Form'}
+                                                    </Link>
+                                                </div>
                                                 <Badge variant="outline" className="text-muted-foreground font-normal text-[10px]">
                                                     #{approval.submission.id}
                                                 </Badge>

@@ -34,6 +34,7 @@ export interface Route {
   icon: React.ReactNode;
   link: string;
   allowedRoles?: string[]; // Replacement for 'restricted'
+  activeRoutes?: string[]; // Additional routes that should mark this menu as active
 }
 
 import DashboardNavigation from "./nav-main";
@@ -63,7 +64,7 @@ const sampleNotifications = [
   },
 ];
 
-const dashboardRoutes: Route[] = [
+export const dashboardRoutes: Route[] = [
   {
     id: "dashboard",
     title: "Dashboard",
@@ -75,19 +76,13 @@ const dashboardRoutes: Route[] = [
     title: "Forms",
     icon: <FileText className="size-4" />,
     link: route('user.forms.index'),
+    activeRoutes: [route('admin.forms.index')], // Also active when on Manage Forms page
   },
   {
     id: "archives",
     title: "Document Archives",
     icon: <Package2 className="size-4" />, // Placeholder, will swap with Archive icon if imported
     link: route('admin.archives.index'),
-    allowedRoles: ['superadmin', 'archiver'],
-  },
-  {
-    id: "forms",
-    title: "Manage Forms",
-    icon: <FileText className="size-4" />,
-    link: route('admin.forms.index'),
     allowedRoles: ['superadmin', 'archiver'],
   },
   {
@@ -112,7 +107,7 @@ export function DashboardSidebar({ user }: { user: any }) {
   const isCollapsed = state === "collapsed";
 
   return (
-    <Sidebar variant="sidebar" collapsible="icon">
+    <Sidebar variant="sidebar" collapsible="icon" hideOnMobile>
       <SidebarHeader
         className={cn(
           "flex md:pt-3.5",

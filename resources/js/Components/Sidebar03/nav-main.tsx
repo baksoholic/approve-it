@@ -25,6 +25,7 @@ export type Route = {
   title: string;
   icon?: React.ReactNode;
   link: string;
+  activeRoutes?: string[]; // Additional routes that should mark this menu as active
   subs?: {
     title: string;
     link: string;
@@ -38,10 +39,28 @@ export default function DashboardNavigation({ routes }: { routes: Route[] }) {
   const isCollapsed = state === "collapsed";
   const [openCollapsible, setOpenCollapsible] = useState<string | null>(null);
 
-  const isLinkActive = (link: string) => {
+  const isLinkActive = (link: string, additionalRoutes?: string[]) => {
     try {
+      // Extract only pathname from current URL (ignore query params)
+      const currentPath = url.split('?')[0];
       const linkPath = new URL(link).pathname;
-      return url === linkPath || url.startsWith(linkPath + '/');
+      const isMainLinkActive = currentPath === linkPath || currentPath.startsWith(linkPath + '/');
+
+      if (isMainLinkActive) return true;
+
+      // Check additional routes (e.g., /admin/forms should also activate Forms menu)
+      if (additionalRoutes) {
+        return additionalRoutes.some(route => {
+          try {
+            const routePath = new URL(route).pathname;
+            return currentPath === routePath || currentPath.startsWith(routePath + '/');
+          } catch {
+            return currentPath === route || currentPath.startsWith(route + '/');
+          }
+        });
+      }
+
+      return false;
     } catch (e) {
       return false;
     }
@@ -128,7 +147,7 @@ export default function DashboardNavigation({ routes }: { routes: Route[] }) {
                 )}
               </Collapsible>
             ) : (
-              <SidebarMenuButton tooltip={route.title} asChild isActive={isLinkActive(route.link)}>
+              <SidebarMenuButton tooltip={route.title} asChild isActive={isLinkActive(route.link, route.activeRoutes)}>
                 <Link
                   href={route.link}
                   className={cn(

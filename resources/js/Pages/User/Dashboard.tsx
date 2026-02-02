@@ -133,44 +133,49 @@ export default function Dashboard({ auth, stats, activities = [], isSuperAdmin, 
             <div className="py-6 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
                 <div className="space-y-8">
                     {/* Welcome Section */}
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div>
-                            <h1 className="text-3xl font-bold tracking-tight text-gray-900">Welcome back, {auth.user.name}</h1>
-                            <p className="text-muted-foreground mt-1">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                        <div className="min-w-0">
+                            <h1 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-gray-900 truncate">Welcome, {auth.user.name}</h1>
+                            <p className="text-sm sm:text-base text-muted-foreground mt-0.5 sm:mt-1">
                                 {isSuperAdmin
-                                    ? "System overview and recent platform activity."
-                                    : "Here's what's happening with your documents today."}
+                                    ? "System overview and platform activity."
+                                    : "Here's what's happening today."}
                             </p>
                         </div>
                         {!isSuperAdmin && (
-                            <div className="flex items-center gap-2">
-                                <Button asChild>
-                                    <Link href={route('user.forms.index')}>
-                                        <Plus className="mr-2 h-4 w-4" /> New Submission
-                                    </Link>
-                                </Button>
-                            </div>
+                            <Button asChild size="sm" className="w-full sm:w-auto">
+                                <Link href={route('user.forms.index')}>
+                                    <Plus className="mr-2 h-4 w-4" /> New Submission
+                                </Link>
+                            </Button>
                         )}
                     </div>
 
-                    {/* Stats Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                        {displayStats.map((stat, index) => (
-                            <Card key={index} className="border-slate-200 shadow-sm hover:shadow-md transition-shadow">
-                                <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-                                    <CardTitle className="text-sm font-medium text-muted-foreground">
-                                        {stat.title}
-                                    </CardTitle>
-                                    <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${stat.bgClassName} ${stat.className}`}>
-                                        <stat.icon className="h-4 w-4" />
+                    {/* Stats Grid - Horizontal scroll on mobile */}
+                    <div className="-mx-4 sm:mx-0">
+                        <div className="flex gap-3 overflow-x-auto px-4 sm:px-0 pb-2 sm:pb-0 snap-x snap-mandatory sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-4 lg:gap-6 sm:overflow-visible scrollbar-hide [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                            {displayStats.map((stat, index) => (
+                                <Card key={index} className="border-slate-200 shadow-sm hover:shadow-md transition-shadow min-w-[calc(100%-2rem)] sm:min-w-0 snap-center shrink-0 sm:shrink relative overflow-hidden">
+                                    {/* Background icon for mobile */}
+                                    <div className={`absolute -right-4 -bottom-4 sm:hidden ${stat.className} opacity-10`}>
+                                        <stat.icon className="h-28 w-28" />
                                     </div>
-                                </CardHeader>
-                                <CardContent>
-                                    <div className="text-2xl font-bold">{stat.value}</div>
-                                    <p className="text-xs text-muted-foreground mt-1">{stat.description}</p>
-                                </CardContent>
-                            </Card>
-                        ))}
+                                    <CardHeader className="flex flex-row items-center justify-between pb-1.5 sm:pb-2 space-y-0 p-4 sm:p-4 lg:p-6 relative z-10">
+                                        <CardTitle className="text-sm sm:text-sm font-medium text-muted-foreground">
+                                            {stat.title}
+                                        </CardTitle>
+                                        {/* Icon only visible on desktop */}
+                                        <div className={`hidden sm:flex h-8 w-8 rounded-lg items-center justify-center ${stat.bgClassName} ${stat.className}`}>
+                                            <stat.icon className="h-4 w-4" />
+                                        </div>
+                                    </CardHeader>
+                                    <CardContent className="p-4 pb-6 pt-0 sm:p-4 sm:pt-0 lg:p-6 lg:pt-0 relative z-10">
+                                        <div className="text-3xl sm:text-xl lg:text-2xl font-bold">{stat.value}</div>
+                                        <p className="text-sm sm:text-xs text-muted-foreground mt-2 sm:mt-1 line-clamp-1">{stat.description}</p>
+                                    </CardContent>
+                                </Card>
+                            ))}
+                        </div>
                     </div>
 
                     {/* Dashboard Content */}
