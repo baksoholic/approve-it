@@ -28,6 +28,16 @@ Panduan untuk mendapatkan Google Client ID dan Client Secret.
 6. Di halaman Test users, klik **Save and Continue** (skip)
 7. Review dan klik **Back to Dashboard**
 
+## Langkah 3a: Tambahkan Test Users (PENTING!)
+
+> **⚠️ Langkah ini WAJIB!** Tanpa menambahkan test user, kamu akan mendapat error "Access blocked: Approval belum menyelesaikan proses verifikasi Google".
+
+1. Di halaman **OAuth consent screen**, scroll ke bawah ke bagian **Test users**
+2. Klik **+ ADD USERS**
+3. Masukkan **email Google** yang akan kamu gunakan untuk login (bisa email pribadi kamu)
+4. Klik **Save**
+5. Email tersebut sekarang bisa login ke aplikasi meskipun app masih dalam mode Testing
+
 ## Langkah 4: Buat OAuth 2.0 Credentials
 
 1. Di sidebar, pergi ke **APIs & Services** → **Credentials**
@@ -73,7 +83,7 @@ Jika sudah deploy ke production:
 | Error | Solusi |
 |-------|--------|
 | `redirect_uri_mismatch` | Pastikan URI di `.env` **sama persis** dengan yang di Google Console |
-| `access_denied` | User menolak consent, atau app belum di-publish |
+| `access_denied` atau "Approval belum menyelesaikan proses verifikasi Google" | **Email belum ditambahkan sebagai Test User!** Kembali ke Langkah 3a dan tambahkan email kamu |
 | `invalid_client` | Client ID atau Secret salah |
 
 ## Catatan Penting

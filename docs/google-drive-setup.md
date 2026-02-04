@@ -27,8 +27,12 @@ This project is configured to use Google Drive as a storage disk. This allows up
    - **App name**: (e.g., "Doc Storage")
    - **User support email**: Your email
    - **Developer contact information**: Your email
-5. Click **Save and Continue** until you reach the dashboard.
-6. **IMPORTANT**: In the **Test users** step (if status is 'Testing'), add the Google account email you plan to use for storage.
+5. Click **Save and Continue** through Scopes.
+6. In the **Test users** section, click **+ ADD USERS**.
+7. Add the **Google account email** you will use to authorize this app in OAuth Playground.
+8. Click **Save** and continue to dashboard.
+
+> **⚠️ Critical:** Without adding your email as a test user, you'll get "Access blocked: This app has not completed the Google verification process" error when trying to authorize in OAuth Playground.
 
 ## Step 4: Create Credentials
 1. Go to **APIs & Services > Credentials**.
