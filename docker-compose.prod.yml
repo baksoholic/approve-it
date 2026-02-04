@@ -1,7 +1,7 @@
 services:
   app:
     image: ${IMAGE_NAME:-app-image}
-    container_name: app
+    container_name: approval-app
     restart: unless-stopped
     env_file: .env
     environment:
@@ -16,7 +16,7 @@ services:
 
   web:
     image: nginx:alpine
-    container_name: web
+    container_name: approval-web
     restart: unless-stopped
     ports:
       - "${APP_PORT:-8000}:80"
@@ -30,7 +30,7 @@ services:
 
   mysql:
     image: mysql:8.0
-    container_name: mysql
+    container_name: approval-mysql
     restart: unless-stopped
     environment:
       MYSQL_DATABASE: ${DB_DATABASE}
@@ -43,7 +43,7 @@ services:
 
   scheduler:
     image: ${IMAGE_NAME:-app-image}
-    container_name: scheduler
+    container_name: approval-scheduler
     restart: unless-stopped
     env_file: .env
     environment:
