@@ -89,7 +89,7 @@ class UploadFileToDrive implements ShouldQueue
             }
 
             // Force Storage to forget the cached 'google' disk instance
-            \Illuminate\Support\Facades\Storage::forgetDisk('google');
+            Storage::forgetDisk('google');
         } catch (\Exception $e) {
             // If settings can't be loaded, fail the job
             throw $e;
