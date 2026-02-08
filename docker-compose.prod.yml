@@ -135,4 +135,6 @@ networks:
 volumes:
   static_assets:
   db_data:
+    name: approveit_db_permanent
+    external: true
   redis_data:
