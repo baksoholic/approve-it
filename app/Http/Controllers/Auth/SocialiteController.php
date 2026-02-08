@@ -27,6 +27,7 @@ class SocialiteController extends Controller
             /** @var \Laravel\Socialite\Two\User $googleUser */
             $googleUser = Socialite::driver('google')->user();
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Socialite authentication error: ' . $e->getMessage());
             return redirect()->route('login')
                 ->with('error', 'Failed to authenticate with Google. Please try again.');
         }

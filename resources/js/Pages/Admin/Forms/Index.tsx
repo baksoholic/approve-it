@@ -103,7 +103,7 @@ export default function Index({ auth, forms, trashedForms }: PageProps<{ forms: 
                     <Tabs defaultValue="forms" className="w-full">
                         <div className="flex flex-col gap-4 mb-6">
                             {/* Tabs Row */}
-                            <div className="flex items-center justify-between gap-2 border-b border-gray-200 -mx-4 sm:mx-0 px-4 sm:px-0 overflow-x-auto">
+                            <div className="flex items-center justify-between gap-2 border-b border-gray-200 -mx-4 sm:mx-0 px-4 sm:px-0 overflow-x-auto sm:overflow-visible scrollbar-hide">
                                 <TabsList className="bg-transparent p-0 h-auto justify-start border-b-0 -mb-px shrink-0">
                                     <TabsTrigger
                                         value="forms"

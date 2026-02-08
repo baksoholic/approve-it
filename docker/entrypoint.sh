@@ -1,10 +1,16 @@
 #!/bin/sh
 set -e
 
+# Create storage link first (before copying to shared volume)
+if [ ! -L /var/www/public/storage ]; then
+    echo "Creating storage symbolic link..."
+    ln -s /var/www/storage/app/public /var/www/public/storage
+fi
+
 # Sync public assets to shared volume if it exists
 if [ -d /var/www/public-shared ]; then
     echo "Syncing assets to shared volume..."
-    cp -R /var/www/public/* /var/www/public-shared/
+    cp -rL /var/www/public/* /var/www/public-shared/
 fi
 
 # Ensure storage directories exist (host volume might be empty)
@@ -39,6 +45,9 @@ echo "Database is ready!"
 if [ "$1" = "php-fpm" ]; then
     echo "Running migrations..."
     php artisan migrate --force
+    
+    echo "Creating storage link..."
+    php artisan storage:link
 fi
 
 exec "$@"

@@ -5,7 +5,8 @@ import { cn } from '@/lib/utils';
 import { FileText, FileType2, FileSpreadsheet, Presentation, Upload, ExternalLink } from 'lucide-react';
 import { Link } from '@inertiajs/react';
 import { toast } from 'sonner';
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
+import { PageProps } from '@/types';
 
 export default function FileUploadField({
     field,
@@ -34,10 +35,13 @@ export default function FileUploadField({
         if (file) handleFile(file);
     };
 
+    const { config } = usePage<PageProps>().props;
+    const maxSize = (config?.max_upload_size || 10240) * 1024; // KB to Bytes
+
     const handleFile = (file: File) => {
-        // Validate size (10MB)
-        if (file.size > 10 * 1024 * 1024) {
-            toast.error("File is too large. Max size is 10MB.");
+        // Validate size
+        if (file.size > maxSize) {
+            toast.error(`File is too large. Max size is ${config?.max_upload_size / 1024}MB.`);
             return;
         }
 
@@ -146,6 +150,33 @@ export default function FileUploadField({
                                     value: valueId
                                 });
 
+                                // Check for uploading status
+                                const isUploading = (typeof value === 'object' && value !== null && 'status' in value && value.status === 'uploading');
+
+                                if (isUploading) {
+                                    return (
+                                        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm p-8 flex flex-col items-center justify-center text-center">
+                                            <div className="w-16 h-16 rounded-full bg-blue-50 text-blue-500 flex items-center justify-center mb-3 animate-pulse">
+                                                <Upload className="h-8 w-8 animate-bounce" />
+                                            </div>
+                                            <span className="text-sm font-medium text-gray-900 mb-1">
+                                                {fileName}
+                                            </span>
+                                            <span className="text-xs text-blue-600 font-medium mb-4">
+                                                Processing upload to Google Drive...
+                                            </span>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => window.location.reload()}
+                                                className="gap-2"
+                                            >
+                                                <ExternalLink className="h-3 w-3" /> Check Status
+                                            </Button>
+                                        </div>
+                                    );
+                                }
+
                                 return (
                                     <div className="flex flex-col gap-4 w-full">
                                         {isImage ? (
@@ -229,7 +260,7 @@ export default function FileUploadField({
                 <>
                     <Upload className="h-8 w-8 mb-2" />
                     <span>{readOnly ? 'No file uploaded' : 'Click to upload or drag and drop'}</span>
-                    {!readOnly && !isPreview && <span className="text-xs mt-1">Max file size: 10MB</span>}
+                    {!readOnly && !isPreview && <span className="text-xs mt-1">Max file size: {config?.max_upload_size / 1024}MB</span>}
                 </>
             )}
         </div>

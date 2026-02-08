@@ -31,32 +31,67 @@ export function BottomNav({ className }: BottomNavProps) {
                 className
             )}
         >
-            <div className="flex h-14 items-center justify-around">
+            <div className="flex h-16 items-center justify-around px-2">
                 {navRoutes.map((routeItem) => {
-                    const isActive = currentUrl.startsWith(routeItem.link);
+                    // Enhanced active state logic (matches desktop sidebar)
+                    const isLinkActive = (link: string, additionalRoutes?: string[]) => {
+                        try {
+                            // Extract only pathname from current URL (ignore query params)
+                            const currentPath = currentUrl.split('?')[0];
+                            const linkPath = new URL(link).pathname;
+                            const isMainLinkActive = currentPath === linkPath || currentPath.startsWith(linkPath + '/');
+
+                            if (isMainLinkActive) return true;
+
+                            // Check additional routes (e.g., /admin/forms should also activate Forms menu)
+                            if (additionalRoutes) {
+                                return additionalRoutes.some(route => {
+                                    try {
+                                        const routePath = new URL(route).pathname;
+                                        return currentPath === routePath || currentPath.startsWith(routePath + '/');
+                                    } catch {
+                                        return currentPath === route || currentPath.startsWith(route + '/');
+                                    }
+                                });
+                            }
+
+                            return false;
+                        } catch (e) {
+                            return false;
+                        }
+                    };
+
+                    const isActive = isLinkActive(routeItem.link, routeItem.activeRoutes);
 
                     return (
                         <Link
                             key={routeItem.id}
                             href={routeItem.link}
                             className={cn(
-                                "flex flex-col items-center justify-center gap-0.5 px-3 py-2 text-[10px] transition-colors",
+                                "flex items-center justify-center relative",
+                                "transition-all duration-300 ease-in-out",
                                 isActive
-                                    ? "text-primary"
-                                    : "text-muted-foreground hover:text-foreground"
+                                    ? "px-4 py-2 bg-primary/15 rounded-full gap-2"
+                                    : "px-3 py-2 gap-0.5 flex-col"
                             )}
                         >
-                            <div
-                                className={cn(
-                                    "flex h-7 w-7 items-center justify-center rounded-full transition-all",
-                                    isActive && "bg-primary/10 scale-110"
-                                )}
-                            >
-                                {routeItem.icon}
-                            </div>
-                            {/* Show active indicator dot instead of long text */}
-                            {isActive && (
-                                <div className="h-1 w-1 rounded-full bg-primary mt-0.5" />
+                            {isActive ? (
+                                // Active state: horizontal layout with icon + text in pill
+                                <>
+                                    <div className="flex h-5 w-5 items-center justify-center text-primary transition-all duration-300">
+                                        {routeItem.icon}
+                                    </div>
+                                    <span className="text-xs font-semibold text-primary whitespace-nowrap animate-in fade-in duration-200">
+                                        {routeItem.title}
+                                    </span>
+                                </>
+                            ) : (
+                                // Inactive state: vertical layout, icon only
+                                <>
+                                    <div className="flex h-6 w-6 items-center justify-center text-muted-foreground transition-all duration-300">
+                                        {routeItem.icon}
+                                    </div>
+                                </>
                             )}
                         </Link>
                     );

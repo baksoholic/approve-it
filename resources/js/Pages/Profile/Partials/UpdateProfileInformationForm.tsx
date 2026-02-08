@@ -6,6 +6,7 @@ import { Label } from '@/Components/ui/label';
 import { Transition } from '@headlessui/react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { OtpDialog } from '@/Components/OtpDialog';
+import { ImageCropDialog } from '@/Components/ImageCropDialog';
 import { PageProps } from '@/types';
 
 interface FormData {
@@ -27,6 +28,8 @@ export default function UpdateProfileInformation({
 }) {
     const user = usePage<PageProps>().props.auth.user;
     const [showOtpDialog, setShowOtpDialog] = useState(false);
+    const [showCropDialog, setShowCropDialog] = useState(false);
+    const [tempImageSrc, setTempImageSrc] = useState<string>("");
     const [photoPreview, setPhotoPreview] = useState<string | null>(null);
     const photoInput = useRef<HTMLInputElement>(null);
 
@@ -79,17 +82,30 @@ export default function UpdateProfileInformation({
 
         if (!photo) return;
 
-        setData('avatar', photo);
-
+        // Create object URL and open crop dialog
         const reader = new FileReader();
 
         reader.onload = (e) => {
             if (e.target?.result as string) {
-                setPhotoPreview(e.target?.result as string);
+                setTempImageSrc(e.target?.result as string);
+                setShowCropDialog(true);
             }
         };
 
         reader.readAsDataURL(photo);
+    };
+
+    const handleCropComplete = (croppedBlob: Blob) => {
+        // Convert blob to File object for Inertia
+        const croppedFile = new File([croppedBlob], photoInput.current?.files?.[0]?.name || 'avatar.jpg', {
+            type: 'image/jpeg',
+        });
+
+        // Set cropped file for upload
+        setData('avatar', croppedFile);
+
+        const previewUrl = URL.createObjectURL(croppedBlob);
+        setPhotoPreview(previewUrl);
     };
 
     const clearPhotoFileInput = () => {
@@ -259,6 +275,15 @@ export default function UpdateProfileInformation({
                 payload={{ new_email: data.email }}
                 onVerified={handleOtpVerified}
                 email={user.email}
+            />
+
+            {/* Image Crop Dialog */}
+            <ImageCropDialog
+                open={showCropDialog}
+                onOpenChange={setShowCropDialog}
+                imageSrc={tempImageSrc}
+                onCropComplete={handleCropComplete}
+                aspectRatio={1}
             />
         </section>
     );

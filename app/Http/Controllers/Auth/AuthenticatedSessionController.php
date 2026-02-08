@@ -48,6 +48,12 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
+        \Illuminate\Support\Facades\Log::info("User Logged In", [
+            'user_id' => Auth::id(),
+            'email' => $request->email,
+            'ip' => $request->ip()
+        ]);
+
         return redirect()->intended(route('dashboard', absolute: false));
     }
 

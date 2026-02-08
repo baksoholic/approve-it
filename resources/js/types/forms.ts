@@ -28,7 +28,9 @@ export interface FormField {
 export interface Form {
     id: number;
     name: string;
+    slug: string;
     description?: string;
+    is_active?: boolean;
     created_at?: string;
     updated_at?: string;
 }
@@ -61,7 +63,7 @@ export interface SubmissionValue {
 
 export interface Approval {
     id: number;
-    user: { id: number; name: string; email: string };
+    user: { id: number; name: string; email: string; avatar?: string };
     status: 'pending' | 'approved' | 'rejected' | 'returned';
     note?: string;
     order: number;
@@ -80,7 +82,7 @@ export interface SubmissionDetail extends Submission {
     form: FormWithFields;
     values: SubmissionValue[];
     approvals: Approval[];
-    activity_logs: ActivityLog[];
+    logs: ActivityLog[];
     user: { id: number; name: string; email: string };
 }
 

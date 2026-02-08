@@ -43,7 +43,7 @@ class Submission extends Model
         return $this->hasMany(SubmissionApproval::class);
     }
 
-    public function activityLogs()
+    public function logs()
     {
         return $this->morphMany(ActivityLog::class, 'subject');
     }

@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -33,17 +34,50 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'auth' => [
                 'user' => $request->user() ? $request->user()->load(['role']) : null,
+                'notifications' => fn () => $this->getNotifications($request),
             ],
             'flash' => [
-                'success' => fn() => $request->session()->get('success'),
-                'error' => fn() => $request->query('error_code') === 'upload_limit_exceeded'
-                    ? 'File yang Anda upload terlalu besar. Maksimal 8MB.'
+                'success' => fn () => $request->session()->get('success'),
+                'error' => fn () => $request->query('error_code') === 'upload_limit_exceeded'
+                    ? 'File yang Anda upload terlalu besar. Maksimal '.(int) env('MAX_UPLOAD_SIZE', 10240) / 1024 .'MB.'
                     : $request->session()->get('error'),
-                'warning' => fn() => $request->session()->get('warning'),
+                'warning' => fn () => $request->session()->get('warning'),
             ],
             'config' => [
                 'max_upload_size' => (int) env('MAX_UPLOAD_SIZE', 10240),
             ],
         ];
+    }
+
+    /**
+     * Get cached notifications for the current user.
+     * Cache for 30 seconds to reduce database queries.
+     */
+    protected function getNotifications(Request $request): array
+    {
+        if (! $request->user()) {
+            return [];
+        }
+
+        $userId = $request->user()->id;
+        $cacheKey = "user.{$userId}.notifications";
+
+        return Cache::remember($cacheKey, 30, function () use ($request) {
+            return $request->user()
+                ->notifications()
+                ->latest()
+                ->take(5)
+                ->get()
+                ->toArray();
+        });
+    }
+
+    /**
+     * Clear notification cache for a user.
+     * Call this when notifications are updated.
+     */
+    public static function clearNotificationCache(int $userId): void
+    {
+        Cache::forget("user.{$userId}.notifications");
     }
 }

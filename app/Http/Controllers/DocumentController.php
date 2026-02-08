@@ -77,7 +77,16 @@ class DocumentController extends Controller
         // Upload to Google Drive
         // The 'google' disk is configured to use the Google Drive adapter
         // Use storeAs to preserve the original filename as requested
-        $path = $file->storeAs('documents', $file->getClientOriginalName(), 'google');
+        try {
+            $path = $file->storeAs('documents', $file->getClientOriginalName(), 'google');
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('DocumentController: Failed to upload file to Google Drive.', [
+                'user_id' => $user->id,
+                'file_name' => $file->getClientOriginalName(),
+                'error' => $e->getMessage()
+            ]);
+            throw $e;
+        }
 
         // With the Google Drive adapter, the path returned IS usually the ID or path referencable
         // However, we want to store the ID explicitly if possible, or just use the path as the ID
@@ -94,6 +103,12 @@ class DocumentController extends Controller
             'file_path' => $path,
             'google_file_id' => $googleFileId,
             'status' => 'pending',
+        ]);
+
+        \Illuminate\Support\Facades\Log::info("Document Submitted Successfully", [
+            'document_id' => $document->id ?? 'unknown', // id might not be available if not refreshed, but usually create returns instance
+            'user_id' => $user->id,
+            'title' => $request->title
         ]);
 
         return redirect()->route('documents.index')->with('success', 'Document submitted successfully.');

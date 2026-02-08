@@ -268,32 +268,44 @@ export default function Archives({ auth, submissions, forms, filters }: Archives
                         <div className="sm:hidden divide-y divide-slate-100">
                             {submissions.data.map(sub => (
                                 <div key={sub.id} className={cn(
-                                    "p-4",
+                                    "relative group border-b border-slate-100 last:border-0",
                                     sub.archived_at && "bg-gray-50/50"
                                 )}>
-                                    <div className="flex items-start justify-between gap-3 mb-3">
-                                        <div className="flex-1 min-w-0">
-                                            <div className="flex items-center gap-2 flex-wrap">
+                                    <Link
+                                        href={`${route('submissions.show', sub.id)}?source=archives`}
+                                        className="block p-3.5 pr-14 hover:bg-slate-50 active:bg-slate-100 transition-colors"
+                                    >
+                                        <div className="flex flex-col gap-2">
+                                            {/* Subject Line - Full Width */}
+                                            <div className="flex items-center gap-2">
                                                 <p className={cn(
-                                                    "font-medium text-foreground truncate",
+                                                    "text-sm font-semibold text-slate-900 truncate flex-1",
                                                     sub.archived_at && "text-slate-500 line-through"
                                                 )}>
                                                     {sub.subject || 'No Subject'}
                                                 </p>
                                                 {sub.archived_at && (
-                                                    <Badge variant="outline" className="text-[10px] bg-yellow-50 text-yellow-700 border-yellow-200 shrink-0">
+                                                    <Badge variant="outline" className="text-[10px] h-4 px-1.5 bg-yellow-50 text-yellow-700 border-yellow-200 shrink-0">
                                                         Archived
                                                     </Badge>
                                                 )}
                                             </div>
-                                            <div className="flex items-center gap-1.5 text-xs text-primary mt-0.5">
-                                                <FileText className="h-3 w-3" />
-                                                <span className="truncate">{sub.form?.name}</span>
+
+                                            {/* Status Badge - Left Aligned */}
+                                            <div className="flex items-center">
+                                                <SubmissionStatusBadge status={sub.status} className="scale-90 origin-left" />
                                             </div>
-                                            <p className="text-xs text-slate-500 mt-1">
-                                                by {sub.user?.name}
-                                            </p>
-                                            <p className="text-xs text-slate-400 mt-0.5">
+
+                                            {/* User & Form Info */}
+                                            <div className="flex items-center gap-1.5 text-xs text-slate-500 truncate">
+                                                <span className="font-medium text-slate-700 shrink-0">{sub.user?.name}</span>
+                                                <span className="text-slate-300">•</span>
+                                                <FileText className="h-3 w-3 text-slate-400" />
+                                                <span className="truncate text-slate-600">{sub.form?.name}</span>
+                                            </div>
+
+                                            {/* Date */}
+                                            <p className="text-[10px] text-slate-400">
                                                 {new Date(sub.created_at).toLocaleDateString('id-ID', {
                                                     day: 'numeric',
                                                     month: 'short',
@@ -301,33 +313,26 @@ export default function Archives({ auth, submissions, forms, filters }: Archives
                                                 })}
                                             </p>
                                         </div>
-                                        <SubmissionStatusBadge status={sub.status} className="shrink-0" />
-                                    </div>
-                                    {/* Action Buttons */}
-                                    <div className="flex gap-2">
+                                    </Link>
+
+                                    {/* Quick Action: Toggle Archive */}
+                                    <div className="absolute right-2 top-1/2 -translate-y-1/2">
                                         <Button
-                                            variant="outline"
-                                            size="sm"
-                                            className="flex-1 h-9"
-                                            asChild
-                                        >
-                                            <Link href={`${route('submissions.show', sub.id)}?source=archives`}>
-                                                <Eye className="h-4 w-4 mr-1.5" />
-                                                View
-                                            </Link>
-                                        </Button>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
+                                            variant="ghost"
+                                            size="icon"
                                             className={cn(
-                                                "h-9 px-3",
+                                                "h-10 w-10 rounded-full",
                                                 sub.archived_at
-                                                    ? "text-yellow-600 hover:bg-yellow-50 border-yellow-200"
-                                                    : "text-slate-500 hover:bg-slate-50"
+                                                    ? "text-yellow-600 hover:bg-yellow-50 hover:text-yellow-700"
+                                                    : "text-slate-400 hover:bg-slate-100 hover:text-slate-600"
                                             )}
-                                            onClick={() => toggleArchive(sub.id)}
+                                            onClick={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                toggleArchive(sub.id);
+                                            }}
                                         >
-                                            {sub.archived_at ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
+                                            {sub.archived_at ? <ArchiveRestore className="h-5 w-5" /> : <Archive className="h-5 w-5" />}
                                         </Button>
                                     </div>
                                 </div>

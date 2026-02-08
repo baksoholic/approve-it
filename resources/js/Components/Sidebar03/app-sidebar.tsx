@@ -102,9 +102,78 @@ const teams = [
 
 import { NavUser } from "./nav-user";
 
+import { usePage } from "@inertiajs/react";
+import { formatDistanceToNow } from 'date-fns'; // Check if available, otherwise simple implementation
+
+// TypeScript interfaces for notification data
+interface DatabaseNotification {
+  id: string;
+  type: string;
+  data: {
+    actor_name?: string;
+    actor_avatar?: string;
+    user_initials?: string;
+    message: string;
+    action_url?: string;
+    submission_id?: number;
+    status?: string;
+  };
+  created_at: string;
+  read_at: string | null;
+  notifiable_id: string;
+  notifiable_type: string;
+}
+
+interface TransformedNotification {
+  id: string;
+  avatar: string;
+  fallback: string;
+  text: string;
+  time: string;
+  action_url?: string;
+  read_at: string | null;
+}
+
+// ... imports
+
+// Simple time ago helper if date-fns not available (which likely isn't installed)
+function timeAgo(dateString: string) {
+  const date = new Date(dateString);
+  const now = new Date();
+  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+
+  let interval = seconds / 31536000;
+  if (interval > 1) return Math.floor(interval) + "y ago";
+  interval = seconds / 2592000;
+  if (interval > 1) return Math.floor(interval) + "mo ago";
+  interval = seconds / 86400;
+  if (interval > 1) return Math.floor(interval) + "d ago";
+  interval = seconds / 3600;
+  if (interval > 1) return Math.floor(interval) + "h ago";
+  interval = seconds / 60;
+  if (interval > 1) return Math.floor(interval) + "m ago";
+  return "just now";
+}
+
+// ... 
+
 export function DashboardSidebar({ user }: { user: any }) {
   const { state } = useSidebar();
   const isCollapsed = state === "collapsed";
+
+  // Get notifications from shared props
+  const { auth } = usePage().props as any;
+  const notificationsRaw: DatabaseNotification[] = auth.notifications || [];
+
+  const notifications: TransformedNotification[] = notificationsRaw.map((n: DatabaseNotification) => ({
+    id: n.id,
+    avatar: n.data?.actor_avatar || "",
+    fallback: n.data?.user_initials || "SYS",
+    text: n.data?.message || "New notification",
+    time: timeAgo(n.created_at),
+    action_url: n.data?.action_url,
+    read_at: n.read_at,
+  }));
 
   return (
     <Sidebar variant="sidebar" collapsible="icon" hideOnMobile>
@@ -126,7 +195,7 @@ export function DashboardSidebar({ user }: { user: any }) {
             isCollapsed ? "flex-row md:flex-col-reverse" : "flex-row"
           )}
         >
-          <NotificationsPopover notifications={sampleNotifications} />
+          <NotificationsPopover notifications={notifications} />
         </div>
       </SidebarHeader>
       <SidebarContent className="gap-4 px-2 py-4">

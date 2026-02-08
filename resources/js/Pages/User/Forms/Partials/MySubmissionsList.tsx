@@ -7,6 +7,8 @@ import Pagination from '@/Components/Pagination';
 import { EmptyState } from '@/Components/ui/empty-state';
 import { Send } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Avatar, AvatarImage, AvatarFallback } from '@/Components/ui/avatar';
+import ApprovalChainItem from '@/Components/ApprovalChainItem';
 
 interface MySubmissionsListProps {
     submissions: PaginatedData<Submission>;
@@ -96,16 +98,7 @@ export default function MySubmissionsList({ submissions }: MySubmissionsListProp
                                     <td className="px-6 py-4">
                                         <div className="flex items-center gap-1.5 flex-wrap">
                                             {sub.approvals.map((app: any, idx: number) => (
-                                                <div key={idx} className="group relative">
-                                                    <div className={cn(
-                                                        "h-2 w-8 rounded-full transition-all",
-                                                        app.status === 'approved' ? "bg-success" :
-                                                            app.status === 'rejected' ? "bg-destructive" : "bg-slate-300"
-                                                    )} />
-                                                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block z-10 w-max bg-black text-white text-[10px] px-2 py-1 rounded">
-                                                        {app.user.name}: {app.status}
-                                                    </div>
-                                                </div>
+                                                <ApprovalChainItem key={idx} approval={app} index={idx} />
                                             ))}
                                         </div>
                                     </td>

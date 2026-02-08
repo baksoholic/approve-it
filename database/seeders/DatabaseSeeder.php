@@ -25,6 +25,7 @@ class DatabaseSeeder extends Seeder
                 'name' => 'Super Admin',
                 'password' => bcrypt('password'),
                 'role_id' => $superadminRole->id,
+                'email_verified_at' => now(),
             ]
         );
 
@@ -35,6 +36,7 @@ class DatabaseSeeder extends Seeder
                 'name' => 'User A (Applicant)',
                 'password' => bcrypt('password'),
                 'role_id' => $userRole->id,
+                'email_verified_at' => now(),
             ]
         );
 
@@ -44,6 +46,7 @@ class DatabaseSeeder extends Seeder
                 'name' => 'User B (Approver)',
                 'password' => bcrypt('password'),
                 'role_id' => $userRole->id,
+                'email_verified_at' => now(),
             ]
         );
 
@@ -53,6 +56,7 @@ class DatabaseSeeder extends Seeder
                 'name' => 'User C (Approver 2)',
                 'password' => bcrypt('password'),
                 'role_id' => $userRole->id,
+                'email_verified_at' => now(),
             ]
         );
 
@@ -63,6 +67,7 @@ class DatabaseSeeder extends Seeder
                 'name' => 'Archiver User',
                 'password' => bcrypt('password'),
                 'role_id' => $archiverRole->id,
+                'email_verified_at' => now(),
             ]
         );
     }

@@ -11,6 +11,7 @@ import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { EmptyState } from '@/Components/ui/empty-state';
 import React from 'react';
+import ApprovalChainItem from '@/Components/ApprovalChainItem';
 
 export default function Submissions({ auth, form, submissions, filters }: PageProps<{
     form: Form,
@@ -37,14 +38,15 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
     return (
         <AuthenticatedLayout
             header={
-                <div className="flex items-center justify-between">
-                    <h2 className="font-semibold text-xl text-gray-800 leading-tight">
+                <div className="flex items-center justify-between gap-4">
+                    <h2 className="font-semibold text-lg sm:text-xl text-gray-800 leading-tight truncate flex-1 min-w-0">
                         Submissions: {form.name}
                     </h2>
-                    <Button variant="ghost" size="sm" className="h-8 gap-1 text-muted-foreground hover:bg-success/10 hover:text-success-text" asChild>
+                    <Button variant="ghost" size="sm" className="h-8 gap-1 shrink-0 text-muted-foreground hover:bg-success/10 hover:text-success-text" asChild>
                         <Link href={route('admin.forms.index')}>
                             <ArrowLeft className="h-4 w-4" />
-                            Back to Forms
+                            <span className="hidden sm:inline">Back to Forms</span>
+                            <span className="sm:hidden">Back</span>
                         </Link>
                     </Button>
                 </div>
@@ -73,7 +75,67 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                         </div>
                     </div>
                     <CardContent className="p-0">
-                        <div className="overflow-x-auto">
+                        {/* Mobile Card Layout */}
+                        <div className="sm:hidden divide-y divide-slate-100">
+                            {submissions.data.map(sub => (
+                                <Link
+                                    key={sub.id}
+                                    href={route('submissions.show', [sub.id, { source: 'admin-submissions', form_id: form.id }])}
+                                    className="block p-3.5 hover:bg-slate-50 active:bg-slate-100 transition-colors"
+                                >
+                                    <div className="flex justify-between items-start gap-3">
+                                        <div className="flex-1 min-w-0 relative">
+                                            {/* Subject */}
+                                            <p className="text-sm font-semibold text-slate-900 truncate pr-2">
+                                                {sub.subject || 'No Subject'}
+                                            </p>
+
+                                            {/* Meta: User & Date */}
+                                            <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5 truncate">
+                                                <span className="font-medium text-slate-700 shrink-0">{sub.user?.name}</span>
+                                                <span className="text-slate-300">•</span>
+                                                <span className="truncate">{new Date(sub.created_at).toLocaleDateString()}</span>
+                                            </div>
+
+                                            {/* Approvals (Minimalist) */}
+                                            {sub.approvals && sub.approvals.length > 0 && (
+                                                <div className="flex items-center gap-1 mt-2">
+                                                    {sub.approvals.map((app: any, idx: number) => (
+                                                        <ApprovalChainItem key={idx} approval={app} index={idx} className="scale-90 origin-left" />
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Status Badge */}
+                                        <div className="flex flex-col items-end gap-2">
+                                            <Badge variant={
+                                                sub.status === 'approved' ? 'default' :
+                                                    sub.status === 'rejected' ? 'destructive' : 'secondary'
+                                            } className={cn(
+                                                "capitalize shadow-none font-normal h-6 px-2 shrink-0",
+                                                sub.status === 'approved' && "bg-success/15 text-success-text hover:bg-success/15 hover:text-success-text",
+                                                sub.status === 'rejected' && "bg-destructive/15 text-destructive-text hover:bg-destructive/15 hover:text-destructive-text",
+                                                sub.status === 'pending' && "bg-warning/15 text-warning-text hover:bg-warning/15 hover:text-warning-text"
+                                            )}>
+                                                {sub.status}
+                                            </Badge>
+                                        </div>
+                                    </div>
+                                </Link>
+                            ))}
+                            {submissions.data.length === 0 && (
+                                <EmptyState
+                                    icon={Eye}
+                                    title="No submissions yet"
+                                    description="This form hasn't received any entries yet."
+                                    className="py-12"
+                                />
+                            )}
+                        </div>
+
+                        {/* Desktop Table Layout */}
+                        <div className="hidden sm:block overflow-x-auto">
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="border-b bg-slate-50/50 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
@@ -123,13 +185,7 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                                             <td className="px-6 py-4">
                                                 <div className="flex items-center gap-1.5 flex-wrap">
                                                     {sub.approvals?.map((app: any, idx: number) => (
-                                                        <div key={idx} className="group relative">
-                                                            <div className={cn(
-                                                                "h-2 w-6 rounded-full transition-all",
-                                                                app.status === 'approved' ? "bg-success" :
-                                                                    app.status === 'rejected' ? "bg-destructive" : "bg-slate-200"
-                                                            )} title={`${app.user?.name}: ${app.status}`} />
-                                                        </div>
+                                                        <ApprovalChainItem key={idx} approval={app} index={idx} />
                                                     ))}
                                                 </div>
                                             </td>

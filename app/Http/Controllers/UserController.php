@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules;
 use Inertia\Inertia;
+use Illuminate\Support\Facades\Log;
 
 class UserController extends Controller
 {
@@ -36,9 +37,6 @@ class UserController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(Request $request)
     {
         $request->validate([
@@ -48,16 +46,23 @@ class UserController extends Controller
             'role_id' => 'required|exists:roles,id',
         ]);
 
-        $user = new User();
-        $user->name = $request->name;
-        $user->email = $request->email;
-        $user->password = Hash::make($request->password);
-        $user->role_id = $request->role_id; // Explicit assignment
-        $user->save();
+        try {
+            $user = new User();
+            $user->name = $request->name;
+            $user->email = $request->email;
+            $user->password = Hash::make($request->password);
+            $user->role_id = $request->role_id;
+            $user->save();
 
-        event(new Registered($user));
+            event(new Registered($user));
 
-        return redirect()->route('admin.users.index')->with('success', 'User created successfully.');
+            Log::info('User Created', ['admin_id' => auth()->id(), 'user_id' => $user->id, 'role_id' => $user->role_id]);
+
+            return redirect()->route('admin.users.index')->with('success', 'User created successfully.');
+        } catch (\Exception $e) {
+            Log::error('User Creation Failed', ['error' => $e->getMessage()]);
+            return back()->with('error', 'Failed to create user. Please try again.');
+        }
     }
 
     /**
@@ -83,17 +88,24 @@ class UserController extends Controller
             'password' => ['nullable', 'confirmed', Rules\Password::defaults()],
         ]);
 
-        $user->name = $request->name;
-        $user->email = $request->email;
-        $user->role_id = $request->role_id; // Explicit assignment
+        try {
+            $user->name = $request->name;
+            $user->email = $request->email;
+            $user->role_id = $request->role_id;
 
-        if ($request->filled('password')) {
-            $user->password = Hash::make($request->password);
+            if ($request->filled('password')) {
+                $user->password = Hash::make($request->password);
+            }
+
+            $user->save();
+
+            Log::info('User Updated', ['admin_id' => auth()->id(), 'user_id' => $user->id, 'updated_fields' => $request->keys()]);
+
+            return redirect()->route('admin.users.index')->with('success', 'User updated successfully.');
+        } catch (\Exception $e) {
+            Log::error('User Update Failed', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+            return back()->with('error', 'Failed to update user.');
         }
-
-        $user->save();
-
-        return redirect()->route('admin.users.index')->with('success', 'User updated successfully.');
     }
 
     /**
@@ -105,8 +117,13 @@ class UserController extends Controller
             return back()->with('error', 'You cannot delete yourself.');
         }
 
-        $user->delete();
-
-        return redirect()->route('admin.users.index')->with('success', 'User deleted successfully.');
+        try {
+            $user->delete();
+            Log::info('User Deleted', ['admin_id' => auth()->id(), 'user_id' => $user->id]);
+            return redirect()->route('admin.users.index')->with('success', 'User deleted successfully.');
+        } catch (\Exception $e) {
+            Log::error('User Deletion Failed', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+            return back()->with('error', 'Failed to delete user.');
+        }
     }
 }

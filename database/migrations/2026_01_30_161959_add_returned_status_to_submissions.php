@@ -11,10 +11,12 @@ return new class extends Migration {
      */
     public function up(): void
     {
+        if (DB::getDriverName() === 'sqlite') {
+            return;
+        }
+
         // Add 'returned' to status enum in submissions table
         DB::statement("ALTER TABLE submissions MODIFY COLUMN status ENUM('pending', 'approved', 'rejected', 'returned') DEFAULT 'pending'");
-
-        // Add 'returned' to status enum in submission_approvals table
         DB::statement("ALTER TABLE submission_approvals MODIFY COLUMN status ENUM('pending', 'approved', 'rejected', 'returned') DEFAULT 'pending'");
     }
 
@@ -26,6 +28,10 @@ return new class extends Migration {
         // Revert to original enum
         // Note: This might fail if there are records with 'returned' status.
         // For safety in dev, we can just leave it or try to revert.
+        if (DB::getDriverName() === 'sqlite') {
+            return;
+        }
+
         DB::statement("ALTER TABLE submissions MODIFY COLUMN status ENUM('pending', 'approved', 'rejected') DEFAULT 'pending'");
         DB::statement("ALTER TABLE submission_approvals MODIFY COLUMN status ENUM('pending', 'approved', 'rejected') DEFAULT 'pending'");
     }

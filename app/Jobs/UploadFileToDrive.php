@@ -8,14 +8,34 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class UploadFileToDrive implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    /**
+     * Number of times the job may be attempted.
+     */
+    public int $tries = 3;
+
+    /**
+     * Backoff strategy in seconds (exponential).
+     */
+    public array $backoff = [30, 60, 120];
+
+    /**
+     * Timeout in seconds.
+     */
+    public int $timeout = 120;
+
     protected $submissionValue;
+
     protected $localPath;
+
     protected $originalName;
 
     /**
@@ -33,24 +53,121 @@ class UploadFileToDrive implements ShouldQueue
      */
     public function handle(): void
     {
-        // CRITICAL: Reload Google Drive credentials from database
+        Log::info('UploadFileToDrive Job Started', [
+            'submission_value_id' => $this->submissionValue->id,
+            'submission_id' => $this->submissionValue->submission_id,
+            'original_name' => $this->originalName,
+            'local_path' => $this->localPath,
+            'attempt' => $this->attempts(),
+        ]);
+
+        // CRITICAL: Clear cache and reload Google Drive credentials from database
         // This ensures we use the LATEST credentials, not cached ones from worker boot
+        Cache::forget('google_drive_settings');
         $this->reloadDriveConfig();
 
-        if (Storage::disk('local')->exists($this->localPath)) {
-            $content = Storage::disk('local')->get($this->localPath);
-            $googlePath = 'documents/' . $this->originalName;
+        // Check if local file exists
+        if (! Storage::disk('local')->exists($this->localPath)) {
+            Log::error('UploadFileToDrive: Local file not found', [
+                'submission_value_id' => $this->submissionValue->id,
+                'local_path' => $this->localPath,
+            ]);
 
-            // Upload to Google Drive
-            Storage::disk('google')->put($googlePath, $content);
+            throw new \Exception("Local file not found: {$this->localPath}");
+        }
+
+        $localFullPath = Storage::disk('local')->path($this->localPath);
+
+        // Verify file is readable
+        if (! is_readable($localFullPath)) {
+            Log::error('UploadFileToDrive: Local file not readable', [
+                'submission_value_id' => $this->submissionValue->id,
+                'local_path' => $this->localPath,
+                'full_path' => $localFullPath,
+            ]);
+
+            throw new \Exception("Local file not readable: {$this->localPath}");
+        }
+
+        try {
+            // Upload to Google Drive using Streaming (putFile/putFileAs)
+            // This efficiently streams content without loading fully into RAM
+            Storage::disk('google')->putFileAs('documents', new \Illuminate\Http\File($localFullPath), $this->originalName);
+
+            Log::info('UploadFileToDrive: Upload successful', [
+                'submission_value_id' => $this->submissionValue->id,
+                'original_name' => $this->originalName,
+            ]);
 
             // Update Submission Value with the final path
             $this->submissionValue->update([
-                'value' => $googlePath
+                'value' => 'documents/'.$this->originalName,
             ]);
 
             // Cleanup local file
             Storage::disk('local')->delete($this->localPath);
+
+            Log::info('UploadFileToDrive: Cleanup successful', [
+                'submission_value_id' => $this->submissionValue->id,
+                'local_path' => $this->localPath,
+            ]);
+        } catch (\Exception $e) {
+            Log::error('UploadFileToDrive: Upload failed', [
+                'submission_value_id' => $this->submissionValue->id,
+                'original_name' => $this->originalName,
+                'error' => $e->getMessage(),
+                'attempt' => $this->attempts(),
+            ]);
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Handle a job failure.
+     */
+    public function failed(\Throwable $exception): void
+    {
+        Log::error('UploadFileToDrive Job Failed', [
+            'submission_value_id' => $this->submissionValue?->id,
+            'submission_id' => $this->submissionValue?->submission_id,
+            'original_name' => $this->originalName,
+            'local_path' => $this->localPath,
+            'error' => $exception->getMessage(),
+            'attempts' => $this->attempts(),
+        ]);
+
+        // Cleanup local temp file if it exists
+        if ($this->localPath && Storage::disk('local')->exists($this->localPath)) {
+            try {
+                Storage::disk('local')->delete($this->localPath);
+                Log::info('UploadFileToDrive: Cleaned up temp file after failure', [
+                    'local_path' => $this->localPath,
+                ]);
+            } catch (\Exception $e) {
+                Log::warning('UploadFileToDrive: Failed to cleanup temp file', [
+                    'local_path' => $this->localPath,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        // Update submission value to indicate failure
+        if ($this->submissionValue) {
+            try {
+                $this->submissionValue->update([
+                    'value' => json_encode([
+                        'status' => 'failed',
+                        'original_name' => $this->originalName,
+                        'error' => 'Upload failed after '.$this->attempts().' attempts. Please resubmit the file.',
+                    ]),
+                ]);
+            } catch (\Exception $e) {
+                Log::error('UploadFileToDrive: Failed to update submission value status', [
+                    'submission_value_id' => $this->submissionValue->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
     }
 
@@ -60,7 +177,10 @@ class UploadFileToDrive implements ShouldQueue
     private function reloadDriveConfig(): void
     {
         try {
-            $settings = \App\Models\Setting::all()->pluck('value', 'key');
+            // Cache the settings for 10 minutes to avoid redundant DB queries per job
+            $settings = Cache::remember('google_drive_settings', 600, function () {
+                return \App\Models\Setting::all()->pluck('value', 'key');
+            });
 
             if (isset($settings['google_client_id'])) {
                 config(['filesystems.disks.google.clientId' => $settings['google_client_id']]);
@@ -68,8 +188,9 @@ class UploadFileToDrive implements ShouldQueue
 
             if (isset($settings['google_client_secret'])) {
                 try {
-                    $secret = \Illuminate\Support\Facades\Crypt::decryptString($settings['google_client_secret']);
+                    $secret = Crypt::decryptString($settings['google_client_secret']);
                 } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
+                    Log::warning('UploadFileToDrive: Failed to decrypt client secret, using raw value.', ['error' => $e->getMessage()]);
                     $secret = $settings['google_client_secret'];
                 }
                 config(['filesystems.disks.google.clientSecret' => $secret]);
@@ -77,8 +198,9 @@ class UploadFileToDrive implements ShouldQueue
 
             if (isset($settings['google_refresh_token'])) {
                 try {
-                    $token = \Illuminate\Support\Facades\Crypt::decryptString($settings['google_refresh_token']);
+                    $token = Crypt::decryptString($settings['google_refresh_token']);
                 } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
+                    Log::warning('UploadFileToDrive: Failed to decrypt refresh token, using raw value.', ['error' => $e->getMessage()]);
                     $token = $settings['google_refresh_token'];
                 }
                 config(['filesystems.disks.google.refreshToken' => $token]);
@@ -92,8 +214,11 @@ class UploadFileToDrive implements ShouldQueue
             Storage::forgetDisk('google');
         } catch (\Exception $e) {
             // If settings can't be loaded, fail the job
+            Log::error('UploadFileToDrive: Failed to reload drive config.', [
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
             throw $e;
         }
     }
-
 }

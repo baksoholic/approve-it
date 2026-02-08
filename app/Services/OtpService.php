@@ -37,7 +37,17 @@ class OtpService
         ]);
 
         // Send notification
-        $user->notify(new OtpNotification($token, $action));
+        try {
+            $user->notify(new OtpNotification($token, $action));
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('OtpService: Failed to send notification.', [
+                'user_id' => $user->id,
+                'action' => $action,
+                'error' => $e->getMessage()
+            ]);
+            // Re-throw so the user knows it failed
+            throw $e;
+        }
 
         return $token;
     }

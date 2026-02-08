@@ -4,12 +4,20 @@ namespace App\Http\Controllers;
 
 use App\Models\Form;
 use App\Models\User;
+use App\Services\FormService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\DB;
 
 class FormController extends Controller
 {
+    protected $formService;
+
+    public function __construct(FormService $formService)
+    {
+        $this->formService = $formService;
+    }
+
     /**
      * Display a listing of the resource.
      */
@@ -87,49 +95,9 @@ class FormController extends Controller
                 'approval_type' => $request->approval_type,
             ]);
 
-            // Save Fields
-            foreach ($request->fields as $index => $fieldData) {
-                // Generate a simpler name/slug from label
-                $slug = \Illuminate\Support\Str::slug($fieldData['label']) . '_' . $index;
-
-                // Extract settings
-                $settings = [
-                    'multipleSelection' => $fieldData['multipleSelection'] ?? null,
-                    'selectionType' => $fieldData['selectionType'] ?? null,
-                    'exactNumber' => $fieldData['exactNumber'] ?? null,
-                    'rangeMin' => $fieldData['rangeMin'] ?? null,
-                    'rangeMax' => $fieldData['rangeMax'] ?? null,
-                    'randomize' => $fieldData['randomize'] ?? null,
-                    'hasOtherOption' => $fieldData['hasOtherOption'] ?? null,
-                    'minLength' => $fieldData['minLength'] ?? null,
-                    'maxLength' => $fieldData['maxLength'] ?? null,
-                    'minNumber' => $fieldData['minNumber'] ?? null,
-                    'maxNumber' => $fieldData['maxNumber'] ?? null,
-                    'showTime' => $fieldData['showTime'] ?? null,
-                    'dateFormat' => $fieldData['dateFormat'] ?? null,
-                ];
-
-                // Remove null values to keep JSON clean
-                $settings = array_filter($settings, fn($value) => !is_null($value));
-
-                $form->fields()->create([
-                    'label' => $fieldData['label'],
-                    'name' => $slug,
-                    'type' => $fieldData['type'],
-                    'options' => $fieldData['options'] ?? null,
-                    'required' => $fieldData['required'] ?? false,
-                    'order' => $index + 1,
-                    'settings' => !empty($settings) ? $settings : null,
-                ]);
-            }
-
-            // Save Approvers
-            foreach ($request->approvers as $approverData) {
-                $form->approvers()->create([
-                    'user_id' => $approverData['user_id'],
-                    'order' => $approverData['order'],
-                ]);
-            }
+            // Use Service to sync fields and approvers
+            $this->formService->syncFields($form, $request->fields);
+            $this->formService->syncApprovers($form, $request->approvers);
         });
 
         return redirect()->route('admin.forms.index')->with('success', 'Form created successfully.');
@@ -244,85 +212,9 @@ class FormController extends Controller
                 'approval_type' => $request->approval_type,
             ]);
 
-            // --- Synchronize Fields ---
-            $incomingFields = $request->fields;
-            $existingFieldIds = $form->fields()->pluck('id')->toArray();
-            $processedFieldIds = [];
-
-            foreach ($incomingFields as $index => $fieldData) {
-                // Determine if it's an existing field
-                $fieldId = isset($fieldData['id']) && is_numeric($fieldData['id']) ? (int) $fieldData['id'] : null;
-
-                // Extract settings
-                $settings = [
-                    'multipleSelection' => filter_var($fieldData['multipleSelection'] ?? false, FILTER_VALIDATE_BOOLEAN),
-                    'selectionType' => $fieldData['selectionType'] ?? 'unlimited',
-                    'exactNumber' => isset($fieldData['exactNumber']) ? (int) $fieldData['exactNumber'] : null,
-                    'rangeMin' => isset($fieldData['rangeMin']) ? (int) $fieldData['rangeMin'] : null,
-                    'rangeMax' => isset($fieldData['rangeMax']) ? (int) $fieldData['rangeMax'] : null,
-                    'randomize' => filter_var($fieldData['randomize'] ?? false, FILTER_VALIDATE_BOOLEAN),
-                    'hasOtherOption' => filter_var($fieldData['hasOtherOption'] ?? false, FILTER_VALIDATE_BOOLEAN),
-                    'minLength' => isset($fieldData['minLength']) ? (int) $fieldData['minLength'] : null,
-                    'maxLength' => isset($fieldData['maxLength']) ? (int) $fieldData['maxLength'] : null,
-                    'minNumber' => isset($fieldData['minNumber']) ? (float) $fieldData['minNumber'] : null,
-                    'maxNumber' => isset($fieldData['maxNumber']) ? (float) $fieldData['maxNumber'] : null,
-                    'showTime' => filter_var($fieldData['showTime'] ?? false, FILTER_VALIDATE_BOOLEAN),
-                    'dateFormat' => $fieldData['dateFormat'] ?? null,
-                ];
-                $settings = array_filter($settings, fn($value) => !is_null($value));
-
-                $fieldPayload = [
-                    'label' => $fieldData['label'],
-                    'type' => $fieldData['type'],
-                    'options' => $fieldData['options'] ?? null,
-                    'required' => $fieldData['required'] ?? false,
-                    'order' => $index + 1,
-                    'settings' => !empty($settings) ? $settings : null,
-                ];
-
-                if ($fieldId && in_array($fieldId, $existingFieldIds)) {
-                    // Update existing
-                    $form->fields()->where('id', $fieldId)->update($fieldPayload);
-                    $processedFieldIds[] = $fieldId;
-                } else {
-                    // Create new
-                    // Generate a simpler name/slug from label
-                    $fieldPayload['name'] = \Illuminate\Support\Str::slug($fieldData['label']) . '_' . $index . '_' . time();
-                    $newField = $form->fields()->create($fieldPayload);
-                    $processedFieldIds[] = $newField->id;
-                }
-            }
-
-            // Delete fields not in the request
-            $form->fields()->whereNotIn('id', $processedFieldIds)->delete();
-
-            // --- Synchronize Approvers ---
-            $incomingApprovers = $request->approvers;
-            $existingApproverIds = $form->approvers()->pluck('id')->toArray();
-            $processedApproverIds = [];
-
-            foreach ($incomingApprovers as $index => $approverData) {
-                // Note: Frontend might not pass 'id' for approvers if not handled, 
-                // but let's assume we want to preserve order/settings if possible.
-                // For approvers, simple sync by user_id and order might be safer if ID is missing.
-                $approverId = isset($approverData['id']) && is_numeric($approverData['id']) ? (int) $approverData['id'] : null;
-
-                $approverPayload = [
-                    'user_id' => $approverData['user_id'],
-                    'order' => $approverData['order'] ?? ($index + 1),
-                ];
-
-                if ($approverId && in_array($approverId, $existingApproverIds)) {
-                    $form->approvers()->where('id', $approverId)->update($approverPayload);
-                    $processedApproverIds[] = $approverId;
-                } else {
-                    $newApprover = $form->approvers()->create($approverPayload);
-                    $processedApproverIds[] = $newApprover->id;
-                }
-            }
-
-            // Delete approvers not in the request
-            $form->approvers()->whereNotIn('id', $processedApproverIds)->delete();
+            // Use Service to sync fields and approvers
+            $this->formService->syncFields($form, $request->fields);
+            $this->formService->syncApprovers($form, $request->approvers);
         });
 
         return redirect()->route('admin.forms.index')->with('success', 'Form updated successfully.');

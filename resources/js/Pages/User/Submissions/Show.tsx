@@ -3,6 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import { PageProps } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/Components/ui/card';
 import { Badge } from '@/Components/ui/badge';
+import { Avatar, AvatarImage, AvatarFallback } from '@/Components/ui/avatar';
 import { SubmissionStatusBadge } from '@/Components/SubmissionStatusBadge';
 import { CheckCircle2, XCircle, Clock, Activity, ArrowLeft, Check, X, AlertCircle, Archive, Undo } from 'lucide-react';
 import { format, isValid } from 'date-fns';
@@ -260,10 +261,16 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
                                             "flex items-start gap-3 sm:gap-4 p-2.5 sm:p-3 rounded-lg border",
                                             approval.id === myPendingApproval?.id ? "bg-primary/5 border-primary/20 ring-1 ring-primary/20" : "bg-white border-gray-100"
                                         )}>
-                                            <div className={`mt-1 h-2 w-2 rounded-full ring-4 ring-opacity-20 flex-shrink-0 ${approval.status === 'approved' ? 'bg-green-500 ring-green-500' :
-                                                approval.status === 'rejected' ? 'bg-red-500 ring-red-500' :
-                                                    'bg-yellow-500 ring-yellow-500'
-                                                }`} />
+                                            {/* User Avatar */}
+                                            <Avatar className="h-9 w-9 sm:h-10 sm:w-10 flex-shrink-0 mt-0.5">
+                                                <AvatarImage
+                                                    src={approval.user.avatar ? `/storage/${approval.user.avatar}` : ''}
+                                                    alt={approval.user.name}
+                                                />
+                                                <AvatarFallback className="text-xs sm:text-sm">
+                                                    {approval.user.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()}
+                                                </AvatarFallback>
+                                            </Avatar>
                                             <div className="flex-1 space-y-1 min-w-0">
                                                 <div className="flex items-center justify-between gap-2">
                                                     <p className="font-medium text-xs sm:text-sm truncate">{approval.user.name}</p>
@@ -314,7 +321,7 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
                             </CardHeader>
                             <CardContent className="p-4 sm:p-6 pt-0 sm:pt-0">
                                 <div className="relative border-l border-gray-200 ml-2 sm:ml-3 space-y-6 sm:space-y-8 pb-4">
-                                    {submission.activity_logs.map((log) => (
+                                    {submission.logs.map((log) => (
                                         <div key={log.id} className="relative pl-4 sm:pl-6">
                                             {/* Dot */}
                                             <span className={`absolute -left-[5px] top-1.5 h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full ring-2 sm:ring-4 ring-white ${log.action === 'created' ? 'bg-blue-500' :
@@ -360,7 +367,7 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
                                         </div>
                                     ))}
 
-                                    {submission.activity_logs.length === 0 && (
+                                    {submission.logs.length === 0 && (
                                         <div className="text-sm text-gray-400 italic pl-6">
                                             No activity recorded.
                                         </div>

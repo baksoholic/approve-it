@@ -5,7 +5,13 @@
     "scripts": {
         "build": "tsc && vite build",
         "dev": "vite",
-        "dev:all": "concurrently -k -n \"LARAVEL,VITE,QUEUE\" -c \"bgBlue.bold,bgMagenta.bold,bgYellow.bold\" \"php -S 127.0.0.1:8000 -t public -c .php_config/uploads.ini\" \"pnpm run dev\" \"php artisan queue:work\""
+        "dev:all": "concurrently -k -n \"LARAVEL,VITE,QUEUE,REVERB\" -c \"bgBlue.bold,bgMagenta.bold,bgYellow.bold,bgCyan.bold\" \"php -S 127.0.0.1:8000 -t public -c .php_config/uploads.ini\" \"pnpm run dev\" \"php artisan queue:work redis --verbose --tries=3 --timeout=90 --max-jobs=1000 --memory=128\" \"php artisan reverb:start --debug\"",
+        "dev:queue": "php artisan queue:work redis --verbose --tries=3 --timeout=90 --max-jobs=1000 --memory=128",
+        "dev:reverb": "php artisan reverb:start --debug",
+        "queue:listen": "php artisan queue:listen redis --verbose",
+        "queue:retry": "php artisan queue:retry all",
+        "queue:flush": "php artisan queue:flush",
+        "queue:restart": "php artisan queue:restart"
     },
     "devDependencies": {
         "@tailwindcss/forms": "^0.5.3",
@@ -54,11 +60,14 @@
         "clsx": "^2.1.1",
         "cmdk": "^1.1.1",
         "date-fns": "^4.1.0",
+        "laravel-echo": "^2.3.0",
         "lucide-react": "^0.562.0",
         "next-themes": "^0.4.6",
+        "pusher-js": "^8.4.0",
         "react": "^18.2.0",
         "react-day-picker": "^9.13.0",
         "react-dom": "^18.2.0",
+        "react-image-crop": "^11.0.10",
         "sonner": "^2.0.7",
         "tailwind-merge": "^3.4.0",
         "tailwindcss-animate": "^1.0.7",

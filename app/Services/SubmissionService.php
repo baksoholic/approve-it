@@ -1,0 +1,261 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\ActivityLog;
+use App\Models\Form;
+use App\Models\Submission;
+use App\Notifications\NewSubmissionCreated;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+
+class SubmissionService
+{
+    /**
+     * Generate validation rules for dynamic form fields.
+     */
+    public function getValidationRules(Form $form, ?Submission $submission = null): array
+    {
+        $rules = [];
+        foreach ($form->fields as $field) {
+            $settings = $field->settings ?? [];
+            $rule = [];
+
+            // Base Rule
+            if ($field->required) {
+                // If update context and field is a file
+                if ($submission) {
+                    $hasExisting = $submission->values()->where('form_field_id', $field->id)->exists();
+                    if (! $hasExisting) {
+                        $rule[] = 'required';
+                    } else {
+                        // nullable if existing value is present (for files)
+                        $rule[] = 'nullable';
+                    }
+                } else {
+                    $rule[] = 'required';
+                }
+            } else {
+                $rule[] = 'nullable';
+            }
+
+            // Type-specific rules
+            if ($field->type === 'file') {
+                $rule[] = 'file';
+                $rule[] = 'max:'.env('MAX_UPLOAD_SIZE', 10240);
+                $rule[] = 'mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,zip,rar';
+            } elseif ($field->type === 'url') {
+                $rule[] = 'url';
+            } elseif ($field->type === 'date') {
+                $rule[] = 'date';
+            } elseif ($field->type === 'email') {
+                $rule[] = 'email';
+            } elseif ($field->type === 'phone') {
+                $rule[] = 'regex:/^\+\d{1,4}\s[0-9-]{6,20}$/';
+            } elseif ($field->type === 'checkbox') {
+                $rule[] = 'array';
+                if (! empty($settings['multipleSelection'])) {
+                    $selectionType = $settings['selectionType'] ?? 'unlimited';
+                    if ($selectionType === 'exact' && ! empty($settings['exactNumber'])) {
+                        $rule[] = 'size:'.$settings['exactNumber'];
+                    } elseif ($selectionType === 'range') {
+                        if (! empty($settings['rangeMin'])) {
+                            $rule[] = 'min:'.$settings['rangeMin'];
+                        }
+                        if (! empty($settings['rangeMax'])) {
+                            $rule[] = 'max:'.$settings['rangeMax'];
+                        }
+                    }
+                }
+            } elseif (in_array($field->type, ['text', 'textarea'])) {
+                $rule[] = 'string';
+                if (! empty($settings['minLength'])) {
+                    $rule[] = 'min:'.$settings['minLength'];
+                }
+                if (! empty($settings['maxLength'])) {
+                    $rule[] = 'max:'.$settings['maxLength'];
+                }
+            } elseif ($field->type === 'number') {
+                $rule[] = 'numeric';
+                if (isset($settings['minNumber'])) {
+                    $rule[] = 'min:'.$settings['minNumber'];
+                }
+                if (isset($settings['maxNumber'])) {
+                    $rule[] = 'max:'.$settings['maxNumber'];
+                }
+            } else {
+                $rule[] = 'string';
+            }
+
+            $rules['fields.'.$field->name] = $rule;
+        }
+
+        $rules['subject'] = 'required|string|max:255';
+
+        return $rules;
+    }
+
+    /**
+     * Create a new submission.
+     */
+    public function createSubmission(Form $form, Request $request): Submission
+    {
+        return DB::transaction(function () use ($form, $request) {
+            // 1. Create Submission
+            $submission = $form->submissions()->create([
+                'user_id' => auth()->id(),
+                'subject' => $request->subject,
+                'status' => 'pending',
+                'current_step' => 1,
+            ]);
+
+            // 2. Save Values
+            $this->saveFieldValues($form, $submission, $request);
+
+            // 3. Initialize Approvals & Notify Step 1 Approvers
+            $firstStepApprovers = [];
+            foreach ($form->approvers as $approver) {
+                $submission->approvals()->create([
+                    'user_id' => $approver->user_id,
+                    'status' => 'pending',
+                    'order' => $approver->order,
+                ]);
+
+                if ($approver->order == 1) {
+                    $firstStepApprovers[] = $approver->user;
+                }
+            }
+
+            // Notify Step 1 Approvers (Batch notification - reduces queue jobs)
+            if (! empty($firstStepApprovers)) {
+                Notification::send($firstStepApprovers, new NewSubmissionCreated($submission));
+            }
+
+            // 4. Log Activity
+            $this->logActivity('created', "Created submission #{$submission->id} for form '{$form->name}'", $submission);
+
+            return $submission;
+        });
+    }
+
+    /**
+     * Update an existing submission (Resubmit).
+     */
+    public function updateSubmission(Submission $submission, Request $request): Submission
+    {
+        return DB::transaction(function () use ($submission, $request) {
+            $form = $submission->form;
+
+            // 1. Update Subject & Status
+            $submission->update([
+                'subject' => $request->subject,
+                'status' => 'pending', // Reset status
+            ]);
+
+            // 2. Update Values
+            $this->saveFieldValues($form, $submission, $request, true);
+
+            // 3. Reset Returned/Rejected Approvals
+            $submission->approvals()->whereIn('status', ['returned', 'rejected'])->update(['status' => 'pending']);
+
+            // 4. Log Activity
+            $this->logActivity('resubmitted', "Submission #{$submission->id} was resubmitted by user.", $submission);
+
+            return $submission;
+        });
+    }
+
+    /**
+     * Logic to save field values (Shared between Create and Update).
+     */
+    private function saveFieldValues(Form $form, Submission $submission, Request $request, $isUpdate = false)
+    {
+        foreach ($form->fields as $field) {
+            // Check if value is in request (important for Update)
+            if ($isUpdate && ! $request->has('fields.'.$field->name) && ! $request->hasFile('fields.'.$field->name)) {
+                continue;
+            }
+
+            $value = $request->input('fields.'.$field->name);
+            $isAsyncUpload = false;
+            $localPath = null;
+            $originalName = null;
+            $shouldSave = true;
+
+            // Handle File Upload
+            if ($field->type === 'file') {
+                if ($request->hasFile('fields.'.$field->name)) {
+                    $file = $request->file('fields.'.$field->name);
+
+                    $localPath = $file->store('temp_uploads', 'local');
+
+                    $originalName = $file->getClientOriginalName();
+                    $extension = $file->getClientOriginalExtension();
+                    // Sanitize: remove directory separators but keep original chars
+                    $nameWithoutExt = pathinfo($originalName, PATHINFO_FILENAME);
+                    $nameWithoutExt = str_replace(['/', '\\'], '', $nameWithoutExt);
+                    $nameWithoutExt = str_replace(' ', '-', $nameWithoutExt);
+
+                    // Format: originalname-uniqueid.ext
+                    // Using Uppercase 6-char random string for a neat "code-like" suffix
+                    $uniqueId = strtoupper(\Illuminate\Support\Str::random(6));
+                    $safeName = $nameWithoutExt.'-'.$uniqueId.'.'.$extension;
+
+                    // Set placeholder value with local_path for recovery
+                    $value = json_encode([
+                        'status' => 'uploading',
+                        'original_name' => $originalName,
+                        'local_path' => $localPath,
+                    ]);
+                    $isAsyncUpload = true;
+                } else {
+                    // Update Mode: If no file uploaded, keep existing or skip?
+                    // If we are in create mode, it might be null.
+                    if ($isUpdate) {
+                        // Only update if we have a file or explicit change logic.
+                        // For now, if no file in request, we assumed 'continue' above unless field key exists but is null.
+                        // But for file input, browser might not send anything if empty.
+                        // The top check ($request->hasFile) handles presence.
+                        // If we are here, it means key exists but no file?
+                        $shouldSave = false;
+                    }
+                }
+            }
+
+            if ($shouldSave) {
+                // Update or Create
+                $submissionValue = $submission->values()->updateOrCreate(
+                    ['form_field_id' => $field->id],
+                    ['value' => is_array($value) ? json_encode($value) : $value]
+                );
+
+                // Dispatch Job if file
+                if ($isAsyncUpload) {
+                    \App\Jobs\UploadFileToDrive::dispatch($submissionValue, $localPath, $safeName);
+                }
+            }
+        }
+    }
+
+    /**
+     * Helper to log activity
+     */
+    private function logActivity($action, $description, $subject = null)
+    {
+        ActivityLog::create([
+            'user_id' => auth()->id(),
+            'action' => $action,
+            'description' => $description,
+            'subject_type' => $subject ? get_class($subject) : null,
+            'subject_id' => $subject ? $subject->id : null,
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+        ]);
+    }
+
+    public function logApprovalAction($action, $description, $submission)
+    {
+        $this->logActivity($action, $description, $submission);
+    }
+}

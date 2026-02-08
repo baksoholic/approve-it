@@ -134,22 +134,43 @@ class ProfileController extends Controller
             $user->email_verified_at = null;
         }
 
-        if ($request->hasFile('avatar')) {
-            $request->validate([
-                'avatar' => ['nullable', 'image', 'max:2048'],
-            ]);
+        try {
+            if ($request->hasFile('avatar')) {
+                $request->validate([
+                    'avatar' => ['nullable', 'image', 'max:2048'],
+                ]);
 
-            $path = $request->file('avatar')->store('avatars', 'public');
+                $path = $request->file('avatar')->store('avatars', 'public');
 
-            if ($user->avatar) {
-                \Illuminate\Support\Facades\Storage::disk('public')->delete($user->avatar);
+                if ($user->avatar) {
+                    \Illuminate\Support\Facades\Storage::disk('public')->delete($user->avatar);
+                }
+
+                $validated['avatar'] = $path;
+
+                \Illuminate\Support\Facades\Log::info('User Avatar Updated', [
+                    'user_id' => $user->id,
+                    'path' => $path
+                ]);
             }
 
-            $validated['avatar'] = $path;
-        }
+            $user->fill($validated);
+            $user->save();
 
-        $user->fill($validated);
-        $user->save();
+            \Illuminate\Support\Facades\Log::info('User Profile Updated', [
+                'user_id' => $user->id,
+                'updated_fields' => array_keys($validated)
+            ]);
+        } catch (\Exception $e) {
+            // Skip logging for Validation errors (user input error)
+            if (!$e instanceof \Illuminate\Validation\ValidationException) {
+                \Illuminate\Support\Facades\Log::error('Profile Update Failed', [
+                    'user_id' => $user->id,
+                    'error' => $e->getMessage()
+                ]);
+            }
+            throw $e;
+        }
 
         return Redirect::route('profile.edit')->with('status', 'profile-updated');
     }
@@ -178,7 +199,16 @@ class ProfileController extends Controller
 
         Auth::logout();
 
-        $user->delete();
+        try {
+            $user->delete();
+            \Illuminate\Support\Facades\Log::info('User Account Deleted', ['user_id' => $user->id, 'email' => $user->email]);
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('User Deletion Failed', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage()
+            ]);
+            throw $e;
+        }
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

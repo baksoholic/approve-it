@@ -2,6 +2,11 @@
 
 namespace App\Providers;
 
+use App\Listeners\ClearNotificationCacheListener;
+use App\Models\Setting;
+use App\Observers\SettingObserver;
+use Illuminate\Notifications\Events\NotificationSent;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
@@ -20,6 +25,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Register Setting observer to clear cache when Google Drive settings change
+        Setting::observe(SettingObserver::class);
+
+        // Register notification listener to clear cache when new notifications are sent
+        Event::listen(NotificationSent::class, ClearNotificationCacheListener::class);
+
         if ($this->app->environment('production')) {
             \Illuminate\Support\Facades\URL::forceScheme('https');
         }
@@ -78,11 +89,11 @@ class AppServiceProvider extends ServiceProvider
             \Illuminate\Support\Facades\Storage::extend('google', function ($app, $config) {
                 $options = [];
 
-                if (!empty($config['teamDriveId'] ?? null)) {
+                if (! empty($config['teamDriveId'] ?? null)) {
                     $options['teamDriveId'] = $config['teamDriveId'];
                 }
 
-                $client = new \Google\Client();
+                $client = new \Google\Client;
                 $client->setClientId($config['clientId']);
                 $client->setClientSecret($config['clientSecret']);
                 $client->refreshToken($config['refreshToken']);
@@ -90,7 +101,7 @@ class AppServiceProvider extends ServiceProvider
                 $service = new \Google\Service\Drive($client);
 
                 $rootPrefix = null; // Let adapter decide root based on options
-                if (!empty($config['folderId'])) {
+                if (! empty($config['folderId'])) {
                     $options['sharedFolderId'] = $config['folderId'];
                 }
 
@@ -102,7 +113,7 @@ class AppServiceProvider extends ServiceProvider
         } catch (\Exception $e) {
             // Check if class exists to avoid crash if deps missing during build
             if (class_exists(\Masbug\Flysystem\GoogleDriveAdapter::class)) {
-                // throw $e; 
+                // throw $e;
             }
         }
     }
