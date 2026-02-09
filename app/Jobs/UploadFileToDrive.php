@@ -32,18 +32,25 @@ class UploadFileToDrive implements ShouldQueue
      */
     public int $timeout = 120;
 
-    protected $submissionValue;
+    /**
+     * The submission value ID (not the model, to avoid serialization issues).
+     */
+    protected int $submissionValueId;
 
-    protected $localPath;
+    protected string $localPath;
 
-    protected $originalName;
+    protected string $originalName;
 
     /**
      * Create a new job instance.
+     *
+     * @param  int  $submissionValueId  The ID of the SubmissionValue (not the model)
+     * @param  string  $localPath  Path to the local temp file
+     * @param  string  $originalName  Original filename for Google Drive
      */
-    public function __construct(SubmissionValue $submissionValue, string $localPath, string $originalName)
+    public function __construct(int $submissionValueId, string $localPath, string $originalName)
     {
-        $this->submissionValue = $submissionValue;
+        $this->submissionValueId = $submissionValueId;
         $this->localPath = $localPath;
         $this->originalName = $originalName;
     }
@@ -53,9 +60,22 @@ class UploadFileToDrive implements ShouldQueue
      */
     public function handle(): void
     {
+        // Load the model fresh from database (after transaction is committed)
+        $submissionValue = SubmissionValue::find($this->submissionValueId);
+
+        if (! $submissionValue) {
+            Log::error('UploadFileToDrive: SubmissionValue not found', [
+                'submission_value_id' => $this->submissionValueId,
+                'original_name' => $this->originalName,
+            ]);
+
+            // Don't retry - record doesn't exist
+            return;
+        }
+
         Log::info('UploadFileToDrive Job Started', [
-            'submission_value_id' => $this->submissionValue->id,
-            'submission_id' => $this->submissionValue->submission_id,
+            'submission_value_id' => $submissionValue->id,
+            'submission_id' => $submissionValue->submission_id,
             'original_name' => $this->originalName,
             'local_path' => $this->localPath,
             'attempt' => $this->attempts(),
@@ -69,7 +89,7 @@ class UploadFileToDrive implements ShouldQueue
         // Check if local file exists
         if (! Storage::disk('local')->exists($this->localPath)) {
             Log::error('UploadFileToDrive: Local file not found', [
-                'submission_value_id' => $this->submissionValue->id,
+                'submission_value_id' => $submissionValue->id,
                 'local_path' => $this->localPath,
             ]);
 
@@ -81,7 +101,7 @@ class UploadFileToDrive implements ShouldQueue
         // Verify file is readable
         if (! is_readable($localFullPath)) {
             Log::error('UploadFileToDrive: Local file not readable', [
-                'submission_value_id' => $this->submissionValue->id,
+                'submission_value_id' => $submissionValue->id,
                 'local_path' => $this->localPath,
                 'full_path' => $localFullPath,
             ]);
@@ -90,30 +110,35 @@ class UploadFileToDrive implements ShouldQueue
         }
 
         try {
+            // Sanitize filename before upload - replace chars that Google Drive may alter
+            $sanitizedName = str_replace(['@', '#', '%', '&', '*', '!', '?', '<', '>', '|', '"', "'"], '_', $this->originalName);
+            $sanitizedName = preg_replace('/_+/', '_', $sanitizedName);
+
             // Upload to Google Drive using Streaming (putFile/putFileAs)
             // This efficiently streams content without loading fully into RAM
-            Storage::disk('google')->putFileAs('documents', new \Illuminate\Http\File($localFullPath), $this->originalName);
+            Storage::disk('google')->putFileAs('documents', new \Illuminate\Http\File($localFullPath), $sanitizedName);
 
             Log::info('UploadFileToDrive: Upload successful', [
-                'submission_value_id' => $this->submissionValue->id,
+                'submission_value_id' => $submissionValue->id,
                 'original_name' => $this->originalName,
+                'sanitized_name' => $sanitizedName,
             ]);
 
-            // Update Submission Value with the final path
-            $this->submissionValue->update([
-                'value' => 'documents/'.$this->originalName,
+            // Update Submission Value with the final path (use sanitized name)
+            $submissionValue->update([
+                'value' => 'documents/'.$sanitizedName,
             ]);
 
             // Cleanup local file
             Storage::disk('local')->delete($this->localPath);
 
             Log::info('UploadFileToDrive: Cleanup successful', [
-                'submission_value_id' => $this->submissionValue->id,
+                'submission_value_id' => $submissionValue->id,
                 'local_path' => $this->localPath,
             ]);
         } catch (\Exception $e) {
             Log::error('UploadFileToDrive: Upload failed', [
-                'submission_value_id' => $this->submissionValue->id,
+                'submission_value_id' => $submissionValue->id,
                 'original_name' => $this->originalName,
                 'error' => $e->getMessage(),
                 'attempt' => $this->attempts(),
@@ -129,8 +154,7 @@ class UploadFileToDrive implements ShouldQueue
     public function failed(\Throwable $exception): void
     {
         Log::error('UploadFileToDrive Job Failed', [
-            'submission_value_id' => $this->submissionValue?->id,
-            'submission_id' => $this->submissionValue?->submission_id,
+            'submission_value_id' => $this->submissionValueId,
             'original_name' => $this->originalName,
             'local_path' => $this->localPath,
             'error' => $exception->getMessage(),
@@ -153,9 +177,10 @@ class UploadFileToDrive implements ShouldQueue
         }
 
         // Update submission value to indicate failure
-        if ($this->submissionValue) {
+        $submissionValue = SubmissionValue::find($this->submissionValueId);
+        if ($submissionValue) {
             try {
-                $this->submissionValue->update([
+                $submissionValue->update([
                     'value' => json_encode([
                         'status' => 'failed',
                         'original_name' => $this->originalName,
@@ -164,7 +189,7 @@ class UploadFileToDrive implements ShouldQueue
                 ]);
             } catch (\Exception $e) {
                 Log::error('UploadFileToDrive: Failed to update submission value status', [
-                    'submission_value_id' => $this->submissionValue->id,
+                    'submission_value_id' => $this->submissionValueId,
                     'error' => $e->getMessage(),
                 ]);
             }

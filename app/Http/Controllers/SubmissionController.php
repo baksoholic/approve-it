@@ -39,7 +39,9 @@ class SubmissionController extends Controller
         $mySubmissions = Submission::with(['form', 'approvals.user'])
             ->where('user_id', $user->id)
             ->when($request->search, function ($query, $search) {
-                $query->where('subject', 'like', "%{$search}%");
+                // Escape LIKE wildcards to prevent unintended pattern matching
+                $escapedSearch = str_replace(['%', '_'], ['\\%', '\\_'], $search);
+                $query->where('subject', 'like', "%{$escapedSearch}%");
             })
             ->when($request->status, function ($query, $status) {
                 $query->where('status', $status);
@@ -265,6 +267,10 @@ class SubmissionController extends Controller
 
         if (str_contains($value->value, '"status":"uploading"')) {
             return response()->json(['message' => 'File is currently being processed. Please try again in a few moments.'], 202);
+        }
+
+        if (str_contains($value->value, '"status":"failed"')) {
+            return response()->json(['message' => 'File upload failed. Please edit the submission and re-upload the file.'], 422);
         }
 
         $path = $value->value;

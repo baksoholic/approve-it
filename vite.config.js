@@ -63,4 +63,16 @@ export default defineConfig({
             'tailwind-merge',
         ],
     },
+    // Fix ENOSPC: Exclude heavy directories from file watching
+    server: {
+        watch: {
+            ignored: [
+                '**/vendor/**',
+                '**/node_modules/**',
+                '**/.git/**',
+                '**/storage/**',
+                '**/bootstrap/cache/**',
+            ],
+        },
+    },
 });

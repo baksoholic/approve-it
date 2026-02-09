@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/Components/ui/button';
 import { BaseFieldProps } from './types';
 import { cn } from '@/lib/utils';
-import { FileText, FileType2, FileSpreadsheet, Presentation, Upload, ExternalLink } from 'lucide-react';
+import { FileText, FileType2, FileSpreadsheet, Presentation, Upload, ExternalLink, AlertCircle, RefreshCw } from 'lucide-react';
 import { Link } from '@inertiajs/react';
 import { toast } from 'sonner';
 import { router, usePage } from '@inertiajs/react';
@@ -114,24 +114,29 @@ export default function FileUploadField({
                                 // In `QuestionRenderer`, `value` was `value` from props.
 
                                 // Type check logic from original:
-                                // Value can be: string path OR object {status, original_name}
+                                // Value can be: string path OR object {status, original_name} OR JSON string
                                 let fileName = 'Attached File';
-                                if (typeof value === 'object' && value !== null) {
-                                    if ('original_name' in value && value.original_name) {
-                                        fileName = value.original_name;
-                                    }
-                                } else if (typeof value === 'string') {
-                                    // Try to parse as JSON first
+                                let parsedValue = value;
+                                
+                                // Parse JSON string if needed
+                                if (typeof value === 'string') {
                                     try {
                                         const parsed = JSON.parse(value);
-                                        if (parsed && parsed.original_name) {
-                                            fileName = parsed.original_name;
-                                        } else {
-                                            fileName = value.split('/').pop() || 'Attached File';
+                                        if (parsed && typeof parsed === 'object') {
+                                            parsedValue = parsed;
                                         }
                                     } catch {
-                                        fileName = value.split('/').pop() || 'Attached File';
+                                        // Not JSON, keep as string
                                     }
+                                }
+                                
+                                // Extract filename
+                                if (typeof parsedValue === 'object' && parsedValue !== null) {
+                                    if ('original_name' in parsedValue && parsedValue.original_name) {
+                                        fileName = parsedValue.original_name;
+                                    }
+                                } else if (typeof parsedValue === 'string') {
+                                    fileName = parsedValue.split('/').pop() || 'Attached File';
                                 }
 
                                 const extension = fileName.split('.').pop()?.toLowerCase();
@@ -151,7 +156,42 @@ export default function FileUploadField({
                                 });
 
                                 // Check for uploading status
-                                const isUploading = (typeof value === 'object' && value !== null && 'status' in value && value.status === 'uploading');
+                                const isUploading = (typeof parsedValue === 'object' && parsedValue !== null && 'status' in parsedValue && parsedValue.status === 'uploading');
+                                
+                                // Check for failed status
+                                const isFailed = (typeof parsedValue === 'object' && parsedValue !== null && 'status' in parsedValue && parsedValue.status === 'failed');
+                                const failedError = isFailed && 'error' in parsedValue ? parsedValue.error : 'Upload gagal. Silakan edit dan submit ulang.';
+
+                                if (isFailed) {
+                                    return (
+                                        <div className="bg-white rounded-xl border border-red-200 overflow-hidden shadow-sm p-8 flex flex-col items-center justify-center text-center">
+                                            <div className="w-16 h-16 rounded-full bg-red-50 text-red-500 flex items-center justify-center mb-3">
+                                                <AlertCircle className="h-8 w-8" />
+                                            </div>
+                                            <span className="text-sm font-medium text-gray-900 mb-1">
+                                                {fileName}
+                                            </span>
+                                            <span className="text-xs text-red-600 font-medium mb-2">
+                                                Upload Gagal
+                                            </span>
+                                            <p className="text-xs text-gray-500 mb-4 max-w-xs">
+                                                {failedError}
+                                            </p>
+                                            {submissionId && (
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    asChild
+                                                    className="gap-2 border-red-200 text-red-600 hover:bg-red-50"
+                                                >
+                                                    <Link href={route('submissions.edit', submissionId)}>
+                                                        <RefreshCw className="h-3 w-3" /> Edit & Submit Ulang
+                                                    </Link>
+                                                </Button>
+                                            )}
+                                        </div>
+                                    );
+                                }
 
                                 if (isUploading) {
                                     return (

@@ -101,7 +101,10 @@ class SubmissionService
      */
     public function createSubmission(Form $form, Request $request): Submission
     {
-        return DB::transaction(function () use ($form, $request) {
+        // Collect pending file uploads to dispatch AFTER transaction commits
+        $pendingUploads = [];
+
+        $submission = DB::transaction(function () use ($form, $request, &$pendingUploads) {
             // 1. Create Submission
             $submission = $form->submissions()->create([
                 'user_id' => auth()->id(),
@@ -110,8 +113,8 @@ class SubmissionService
                 'current_step' => 1,
             ]);
 
-            // 2. Save Values
-            $this->saveFieldValues($form, $submission, $request);
+            // 2. Save Values (returns pending uploads array)
+            $pendingUploads = $this->saveFieldValues($form, $submission, $request);
 
             // 3. Initialize Approvals & Notify Step 1 Approvers
             $firstStepApprovers = [];
@@ -137,6 +140,20 @@ class SubmissionService
 
             return $submission;
         });
+
+        // Dispatch file upload jobs AFTER transaction is committed
+        // This prevents ModelNotFoundException due to race condition
+        foreach ($pendingUploads as $upload) {
+            \App\Jobs\UploadFileToDrive::dispatch(
+                $upload['submissionValueId'],  // Pass ID, not model instance
+                $upload['localPath'],
+                $upload['originalName']
+            )
+                ->onQueue('file-uploads')
+                ->delay(now()->addSeconds(2));
+        }
+
+        return $submission;
     }
 
     /**
@@ -144,7 +161,10 @@ class SubmissionService
      */
     public function updateSubmission(Submission $submission, Request $request): Submission
     {
-        return DB::transaction(function () use ($submission, $request) {
+        // Collect pending file uploads to dispatch AFTER transaction commits
+        $pendingUploads = [];
+
+        $submission = DB::transaction(function () use ($submission, $request, &$pendingUploads) {
             $form = $submission->form;
 
             // 1. Update Subject & Status
@@ -153,8 +173,8 @@ class SubmissionService
                 'status' => 'pending', // Reset status
             ]);
 
-            // 2. Update Values
-            $this->saveFieldValues($form, $submission, $request, true);
+            // 2. Update Values (returns pending uploads array)
+            $pendingUploads = $this->saveFieldValues($form, $submission, $request, true);
 
             // 3. Reset Returned/Rejected Approvals
             $submission->approvals()->whereIn('status', ['returned', 'rejected'])->update(['status' => 'pending']);
@@ -164,13 +184,29 @@ class SubmissionService
 
             return $submission;
         });
+
+        // Dispatch file upload jobs AFTER transaction is committed
+        foreach ($pendingUploads as $upload) {
+            \App\Jobs\UploadFileToDrive::dispatch(
+                $upload['submissionValueId'],
+                $upload['localPath'],
+                $upload['originalName']
+            )
+                ->onQueue('file-uploads')
+                ->delay(now()->addSeconds(2));
+        }
+
+        return $submission;
     }
 
     /**
      * Logic to save field values (Shared between Create and Update).
+     * Returns array of pending file uploads to dispatch after transaction.
      */
-    private function saveFieldValues(Form $form, Submission $submission, Request $request, $isUpdate = false)
+    private function saveFieldValues(Form $form, Submission $submission, Request $request, $isUpdate = false): array
     {
+        $pendingUploads = [];
+
         foreach ($form->fields as $field) {
             // Check if value is in request (important for Update)
             if ($isUpdate && ! $request->has('fields.'.$field->name) && ! $request->hasFile('fields.'.$field->name)) {
@@ -181,6 +217,7 @@ class SubmissionService
             $isAsyncUpload = false;
             $localPath = null;
             $originalName = null;
+            $safeName = null;
             $shouldSave = true;
 
             // Handle File Upload
@@ -192,10 +229,14 @@ class SubmissionService
 
                     $originalName = $file->getClientOriginalName();
                     $extension = $file->getClientOriginalExtension();
-                    // Sanitize: remove directory separators but keep original chars
+                    // Sanitize: remove directory separators and special chars that Google Drive may alter
                     $nameWithoutExt = pathinfo($originalName, PATHINFO_FILENAME);
                     $nameWithoutExt = str_replace(['/', '\\'], '', $nameWithoutExt);
-                    $nameWithoutExt = str_replace(' ', '-', $nameWithoutExt);
+                    // Replace problematic characters that Google Drive may change
+                    $nameWithoutExt = str_replace([' ', '@', '#', '%', '&', '*', '!', '?', '<', '>', '|', '"', "'"], '-', $nameWithoutExt);
+                    // Remove consecutive dashes and trim
+                    $nameWithoutExt = preg_replace('/-+/', '-', $nameWithoutExt);
+                    $nameWithoutExt = trim($nameWithoutExt, '-');
 
                     // Format: originalname-uniqueid.ext
                     // Using Uppercase 6-char random string for a neat "code-like" suffix
@@ -230,12 +271,18 @@ class SubmissionService
                     ['value' => is_array($value) ? json_encode($value) : $value]
                 );
 
-                // Dispatch Job if file
+                // Collect pending upload instead of dispatching immediately
                 if ($isAsyncUpload) {
-                    \App\Jobs\UploadFileToDrive::dispatch($submissionValue, $localPath, $safeName);
+                    $pendingUploads[] = [
+                        'submissionValueId' => $submissionValue->id,
+                        'localPath' => $localPath,
+                        'originalName' => $safeName,
+                    ];
                 }
             }
         }
+
+        return $pendingUploads;
     }
 
     /**
@@ -254,8 +301,20 @@ class SubmissionService
         ]);
     }
 
-    public function logApprovalAction($action, $description, $submission)
+    /**
+     * Log approval action for a submission.
+     *
+     * @param  Submission  $submission  The submission being approved/rejected
+     * @param  string  $action  The action taken (approved, rejected, returned)
+     * @param  string|null  $note  Optional note from the approver
+     */
+    public function logApprovalAction(Submission $submission, string $action, ?string $note = null)
     {
+        $description = "Submission #{$submission->id} was {$action}";
+        if ($note) {
+            $description .= ' with note';
+        }
+
         $this->logActivity($action, $description, $submission);
     }
 }
