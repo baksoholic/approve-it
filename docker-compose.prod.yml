@@ -126,7 +126,7 @@ services:
       - redis
     networks:
       - app-network
-    command: php artisan queue:work redis --tries=3 --timeout=300 --sleep=3 --max-jobs=1000 --memory=128
+    command: php artisan queue:work redis --queue=file-uploads,default --tries=3 --timeout=300 --sleep=3 --max-jobs=1000 --memory=128
 
 networks:
   app-network:
