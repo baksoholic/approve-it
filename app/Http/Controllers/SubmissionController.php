@@ -51,23 +51,21 @@ class SubmissionController extends Controller
             ->withQueryString();
 
         // 3. Incoming Approvals (For current user)
-        // Need to check 'submission_approvals' table where user_id = me AND status = 'pending'
-        // AND (if sequential) it is my turn?
-        // Logic: if sequential, only show if current_step == my order?
-        // Actually, if we populate approvals correctly, we can filter by pending.
-        // But for sequential, 'pending' approvals might exist for future steps.
-        // So we need to check: status='pending' AND order <= current_step?
-        // Or better: The approval row IS pending.
-        // In Store: we create all approvals as 'pending'.
-        // So we need to check if it's MY turn.
-        // My turn means: submission.current_step == approval.order
-        // (Assuming steps are 1-based integers).
-
+        // For SEQUENTIAL: only show if current_step == my order
+        // For PARALLEL: show all pending approvals (all approvers can act simultaneously)
         $incomingApprovals = SubmissionApproval::where('user_id', $user->id)
             ->where('status', 'pending')
             ->whereHas('submission', function ($q) {
-                $q->whereColumn('current_step', 'submission_approvals.order')
-                    ->where('status', 'pending'); // Only if submission is pending
+                $q->where('status', 'pending') // Only if submission is pending
+                    ->where(function ($q2) {
+                        // SEQUENTIAL: current_step must match order
+                        $q2->where(function ($q3) {
+                            $q3->whereHas('form', fn ($f) => $f->where('approval_type', 'sequential'))
+                                ->whereColumn('current_step', 'submission_approvals.order');
+                        })
+                        // PARALLEL: all pending approvals are actionable
+                            ->orWhereHas('form', fn ($f) => $f->where('approval_type', 'parallel'));
+                    });
             })
             ->with(['submission.form', 'submission.user'])
             ->latest()
@@ -183,26 +181,38 @@ class SubmissionController extends Controller
             } elseif ($request->status === 'rejected') {
                 $submission->update(['status' => 'rejected']);
             } elseif ($request->status === 'approved') {
-                // Check if all approvals in this step (or total) are done?
-                // Logic depends on 'approval_type' (Sequential vs Parallel).
+                // Logic depends on 'approval_type' (Sequential vs Parallel)
+                $approvalType = $submission->form->approval_type;
 
-                // If Sequential:
-                // Check if there is a NEXT approval in sequence?
-                $nextApproval = $submission->approvals()
-                    ->where('status', 'pending')
-                    ->where('order', '>', $approval->order)
-                    ->orderBy('order')
-                    ->first();
+                if ($approvalType === 'parallel') {
+                    // PARALLEL: Check if ALL approvers have approved
+                    $pendingCount = $submission->approvals()
+                        ->where('status', 'pending')
+                        ->count();
 
-                if ($nextApproval) {
-                    // Move to next step
-                    $submission->update(['current_step' => $nextApproval->order]);
-
-                    // Notify Next Approver
-                    Notification::send($nextApproval->user, new NewSubmissionCreated($submission));
+                    if ($pendingCount === 0) {
+                        // All approvers have approved -> Fully Approved
+                        $submission->update(['status' => 'approved']);
+                    }
+                    // If still pending approvals, submission stays pending (waiting for others)
                 } else {
-                    // No more approvals -> Fully Approved
-                    $submission->update(['status' => 'approved']);
+                    // SEQUENTIAL: Check if there is a NEXT approval in sequence
+                    $nextApproval = $submission->approvals()
+                        ->where('status', 'pending')
+                        ->where('order', '>', $approval->order)
+                        ->orderBy('order')
+                        ->first();
+
+                    if ($nextApproval) {
+                        // Move to next step
+                        $submission->update(['current_step' => $nextApproval->order]);
+
+                        // Notify Next Approver
+                        Notification::send($nextApproval->user, new NewSubmissionCreated($submission));
+                    } else {
+                        // No more approvals -> Fully Approved
+                        $submission->update(['status' => 'approved']);
+                    }
                 }
             }
 

@@ -116,8 +116,8 @@ class SubmissionService
             // 2. Save Values (returns pending uploads array)
             $pendingUploads = $this->saveFieldValues($form, $submission, $request);
 
-            // 3. Initialize Approvals & Notify Step 1 Approvers
-            $firstStepApprovers = [];
+            // 3. Initialize Approvals & Notify Approvers
+            $approversToNotify = [];
             foreach ($form->approvers as $approver) {
                 $submission->approvals()->create([
                     'user_id' => $approver->user_id,
@@ -125,14 +125,18 @@ class SubmissionService
                     'order' => $approver->order,
                 ]);
 
-                if ($approver->order == 1) {
-                    $firstStepApprovers[] = $approver->user;
+                // For PARALLEL: notify ALL approvers immediately
+                // For SEQUENTIAL: only notify order = 1 (first step)
+                if ($form->approval_type === 'parallel') {
+                    $approversToNotify[] = $approver->user;
+                } elseif ($approver->order == 1) {
+                    $approversToNotify[] = $approver->user;
                 }
             }
 
-            // Notify Step 1 Approvers (Batch notification - reduces queue jobs)
-            if (! empty($firstStepApprovers)) {
-                Notification::send($firstStepApprovers, new NewSubmissionCreated($submission));
+            // Notify Approvers (Batch notification - reduces queue jobs)
+            if (! empty($approversToNotify)) {
+                Notification::send($approversToNotify, new NewSubmissionCreated($submission));
             }
 
             // 4. Log Activity
