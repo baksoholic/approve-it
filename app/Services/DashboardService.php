@@ -320,4 +320,215 @@ class DashboardService
             ->values()
             ->all();
     }
+
+    /**
+     * Build rich dashboard insights (status breakdown, 7-day trend, top forms, and immediate action items).
+     *
+     * @return array<string, mixed>
+     */
+    public function getDashboardInsights(User $viewer, bool $isGlobalViewer, bool $isProcessor): array
+    {
+        $subBase = DB::table('submissions as s');
+        if (! $isGlobalViewer) {
+            $subBase->where('s.user_id', $viewer->id);
+        }
+
+        // 1. Status & Processing Breakdown
+        $countsRow = (clone $subBase)->selectRaw("
+            COUNT(*) as total,
+            SUM(CASE WHEN s.status = 'pending' THEN 1 ELSE 0 END) as pending_count,
+            SUM(CASE WHEN s.status = 'approved' THEN 1 ELSE 0 END) as approved_count,
+            SUM(CASE WHEN s.status = 'returned' THEN 1 ELSE 0 END) as returned_count,
+            SUM(CASE WHEN s.status = 'rejected' THEN 1 ELSE 0 END) as rejected_count,
+            SUM(CASE WHEN s.status = 'approved' AND s.processing_status = 'pending' THEN 1 ELSE 0 END) as processing_pending_count,
+            SUM(CASE WHEN s.status = 'approved' AND s.processing_status = 'completed' THEN 1 ELSE 0 END) as processing_completed_count,
+            SUM(CASE WHEN s.archived_at IS NOT NULL THEN 1 ELSE 0 END) as archived_count
+        ")->first();
+
+        $totalSubs = (int) ($countsRow->total ?? 0);
+        $approvedCount = (int) ($countsRow->approved_count ?? 0);
+        $rejectedCount = (int) ($countsRow->rejected_count ?? 0);
+        $decidedCount = $approvedCount + $rejectedCount;
+        $approvalRate = $decidedCount > 0 ? round(($approvedCount / $decidedCount) * 100, 1) : 0.0;
+
+        // 2. 7-Day Submission & Approval Trend (+ Week-over-Week delta)
+        $today = Carbon::today();
+        $sevenDaysAgo = (clone $today)->subDays(6)->startOfDay();
+        $fourteenDaysAgo = (clone $today)->subDays(13)->startOfDay();
+
+        $recentSubmissions = (clone $subBase)
+            ->where('s.created_at', '>=', $fourteenDaysAgo)
+            ->select(['s.created_at', 's.updated_at', 's.status'])
+            ->get();
+
+        $daysMap = [];
+        $dayNames = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+        for ($i = 6; $i >= 0; $i--) {
+            $d = (clone $today)->subDays($i);
+            $key = $d->format('Y-m-d');
+            $daysMap[$key] = [
+                'date' => $key,
+                'label' => $dayNames[$d->dayOfWeek],
+                'full_date' => $d->format('d M'),
+                'submitted' => 0,
+                'approved' => 0,
+            ];
+        }
+
+        $thisWeekTotal = 0;
+        $lastWeekTotal = 0;
+
+        foreach ($recentSubmissions as $sub) {
+            $created = Carbon::parse($sub->created_at);
+            if ($created->gte($sevenDaysAgo)) {
+                $thisWeekTotal++;
+                $key = $created->format('Y-m-d');
+                if (isset($daysMap[$key])) {
+                    $daysMap[$key]['submitted']++;
+                }
+            } else {
+                $lastWeekTotal++;
+            }
+
+            if ($sub->status === 'approved' && $sub->updated_at) {
+                $updated = Carbon::parse($sub->updated_at);
+                $updKey = $updated->format('Y-m-d');
+                if (isset($daysMap[$updKey])) {
+                    $daysMap[$updKey]['approved']++;
+                }
+            }
+        }
+
+        $growthPct = $lastWeekTotal > 0
+            ? round((($thisWeekTotal - $lastWeekTotal) / $lastWeekTotal) * 100, 1)
+            : ($thisWeekTotal > 0 ? 100.0 : 0.0);
+
+        // 3. Top Forms (last 30 days)
+        $thirtyDaysAgo = now()->subDays(30);
+        $topFormsRaw = DB::table('submissions as s')
+            ->join('forms as f', 'f.id', '=', 's.form_id')
+            ->where('s.created_at', '>=', $thirtyDaysAgo)
+            ->when(! $isGlobalViewer, fn ($q) => $q->where('s.user_id', $viewer->id))
+            ->groupBy('f.id', 'f.name')
+            ->selectRaw('f.id as form_id, f.name as form_name, COUNT(s.id) as total')
+            ->orderByDesc('total')
+            ->limit(5)
+            ->get();
+
+        $topFormsTotal = max(1, (int) $topFormsRaw->sum('total'));
+        $topForms = $topFormsRaw->map(fn ($row) => [
+            'form_id' => (int) $row->form_id,
+            'form_name' => $row->form_name,
+            'count' => (int) $row->total,
+            'percentage' => round(((int) $row->total / $topFormsTotal) * 100, 1),
+        ])->all();
+
+        // 4. Immediate Action Items for the current user ("Butuh Tindakan Anda")
+        $actionItems = collect();
+
+        // 4a. Incoming approvals for viewer
+        $pendingApprovals = DB::table('submission_approvals as sa')
+            ->join('submissions as s', 's.id', '=', 'sa.submission_id')
+            ->join('forms as f', 'f.id', '=', 's.form_id')
+            ->join('users as u', 'u.id', '=', 's.user_id')
+            ->where('sa.user_id', $viewer->id)
+            ->where('sa.status', 'pending')
+            ->where('s.status', 'pending')
+            ->where(function ($q) {
+                $q->where('f.approval_type', 'parallel')
+                    ->orWhere(function ($q2) {
+                        $q2->where('f.approval_type', 'sequential')
+                            ->whereColumn('s.current_step', 'sa.order');
+                    });
+            })
+            ->select(['s.id as submission_id', 's.subject', 'f.name as form_name', 'u.name as actor_name', 'sa.order', 's.created_at'])
+            ->orderBy('s.created_at')
+            ->limit(4)
+            ->get();
+
+        foreach ($pendingApprovals as $item) {
+            $actionItems->push([
+                'key' => 'approval-'.$item->submission_id,
+                'kind' => 'approval',
+                'submission_id' => (int) $item->submission_id,
+                'subject' => $item->subject ?: 'No Subject',
+                'form_name' => $item->form_name,
+                'subtitle' => "Dari {$item->actor_name} • Step {$item->order}",
+                'badge' => 'Perlu Approval',
+                'url' => route('submissions.show', [$item->submission_id, 'source' => 'approvals']),
+            ]);
+        }
+
+        // 4b. Post-approval items waiting for processor
+        if ($isProcessor) {
+            $toProcess = DB::table('submissions as s')
+                ->join('forms as f', 'f.id', '=', 's.form_id')
+                ->join('users as u', 'u.id', '=', 's.user_id')
+                ->where('s.status', 'approved')
+                ->where('s.processing_status', 'pending')
+                ->where('f.processor_id', $viewer->id)
+                ->select(['s.id as submission_id', 's.subject', 'f.name as form_name', 'u.name as actor_name'])
+                ->orderBy('s.updated_at')
+                ->limit(4)
+                ->get();
+
+            foreach ($toProcess as $item) {
+                $actionItems->push([
+                    'key' => 'process-'.$item->submission_id,
+                    'kind' => 'process',
+                    'submission_id' => (int) $item->submission_id,
+                    'subject' => $item->subject ?: 'No Subject',
+                    'form_name' => $item->form_name,
+                    'subtitle' => "Pemohon: {$item->actor_name}",
+                    'badge' => 'Siap Diproses',
+                    'url' => route('submissions.show', [$item->submission_id, 'source' => 'processing']),
+                ]);
+            }
+        }
+
+        // 4c. Returned submissions owned by viewer needing revision
+        $returnedMine = DB::table('submissions as s')
+            ->join('forms as f', 'f.id', '=', 's.form_id')
+            ->where('s.user_id', $viewer->id)
+            ->where('s.status', 'returned')
+            ->select(['s.id as submission_id', 's.subject', 'f.name as form_name'])
+            ->orderByDesc('s.updated_at')
+            ->limit(3)
+            ->get();
+
+        foreach ($returnedMine as $item) {
+            $actionItems->push([
+                'key' => 'revision-'.$item->submission_id,
+                'kind' => 'revision',
+                'submission_id' => (int) $item->submission_id,
+                'subject' => $item->subject ?: 'No Subject',
+                'form_name' => $item->form_name,
+                'subtitle' => 'Dikembalikan untuk diperbaiki',
+                'badge' => 'Perlu Revisi',
+                'url' => route('submissions.show', [$item->submission_id, 'source' => 'my-submissions']),
+            ]);
+        }
+
+        return [
+            'status_breakdown' => [
+                'total' => $totalSubs,
+                'pending' => (int) ($countsRow->pending_count ?? 0),
+                'approved' => $approvedCount,
+                'returned' => (int) ($countsRow->returned_count ?? 0),
+                'rejected' => $rejectedCount,
+                'processing_pending' => (int) ($countsRow->processing_pending_count ?? 0),
+                'processing_completed' => (int) ($countsRow->processing_completed_count ?? 0),
+                'archived' => (int) ($countsRow->archived_count ?? 0),
+                'approval_rate' => $approvalRate,
+            ],
+            'weekly_trend' => [
+                'days' => array_values($daysMap),
+                'this_week_total' => $thisWeekTotal,
+                'last_week_total' => $lastWeekTotal,
+                'growth_pct' => $growthPct,
+            ],
+            'top_forms' => $topForms,
+            'action_items' => $actionItems->take(6)->values()->all(),
+        ];
+    }
 }

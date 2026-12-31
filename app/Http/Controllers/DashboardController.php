@@ -82,6 +82,7 @@ class DashboardController extends Controller
             'isProcessor' => $isProcessor,
             'isGlobalViewer' => $isGlobalViewer,
             'storage' => Inertia::defer(fn () => $isSuperAdmin ? $googleDriveService->getQuota() : null),
+            'insights' => Inertia::defer(fn () => $dashboardService->getDashboardInsights($user, $isGlobalViewer, $isProcessor)),
             'overdueApprovals' => Inertia::defer(fn () => $dashboardService->getOverdueApprovals($user, $isGlobalViewer)),
             'approverAverages' => Inertia::defer(fn () => $dashboardService->getApproverAverageTimes($isGlobalViewer ? null : $user->id)),
         ]);

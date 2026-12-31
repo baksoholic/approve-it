@@ -28,6 +28,11 @@ import {
     AlertTriangle,
     Timer,
     ClipboardCheck,
+    TrendingUp,
+    TrendingDown,
+    BarChart3,
+    Inbox,
+    ArrowUpRight,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ActivityLog } from '@/types/forms';
@@ -99,6 +104,58 @@ interface ApproverAverageItem {
     slowest_human: string;
 }
 
+interface StatusBreakdown {
+    total: number;
+    pending: number;
+    approved: number;
+    returned: number;
+    rejected: number;
+    processing_pending: number;
+    processing_completed: number;
+    archived: number;
+    approval_rate: number;
+}
+
+interface WeeklyTrendDay {
+    date: string;
+    label: string;
+    full_date: string;
+    submitted: number;
+    approved: number;
+}
+
+interface WeeklyTrend {
+    days: WeeklyTrendDay[];
+    this_week_total: number;
+    last_week_total: number;
+    growth_pct: number;
+}
+
+interface TopFormItem {
+    form_id: number;
+    form_name: string;
+    count: number;
+    percentage: number;
+}
+
+interface ActionRequiredItem {
+    key: string;
+    kind: 'approval' | 'process' | 'revision';
+    submission_id: number;
+    subject: string;
+    form_name: string;
+    subtitle: string;
+    badge: string;
+    url: string;
+}
+
+interface DashboardInsights {
+    status_breakdown: StatusBreakdown;
+    weekly_trend: WeeklyTrend;
+    top_forms: TopFormItem[];
+    action_items: ActionRequiredItem[];
+}
+
 interface DashboardProps extends PageProps {
     stats: Stats;
     activities: ActivityLog[];
@@ -106,6 +163,7 @@ interface DashboardProps extends PageProps {
     isProcessor?: boolean;
     isGlobalViewer?: boolean;
     storage?: StorageQuota | null;
+    insights?: DashboardInsights;
     overdueApprovals?: OverdueApprovalsData;
     approverAverages?: ApproverAverageItem[];
 }
@@ -118,6 +176,7 @@ export default function Dashboard({
     isProcessor = false,
     isGlobalViewer = false,
     storage,
+    insights,
     overdueApprovals,
     approverAverages,
 }: DashboardProps) {
@@ -271,8 +330,174 @@ export default function Dashboard({
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                         {/* LEFT COLUMN (2/3) */}
                         <div className="lg:col-span-2 space-y-6">
+                            {/* Action Required Now (for any user with pending approvals, returns, or processing) */}
+                            <Deferred
+                                data="insights"
+                                fallback={
+                                    <Card className="border-slate-200/80 shadow-sm">
+                                        <CardHeader>
+                                            <Skeleton className="h-5 w-48" />
+                                            <Skeleton className="h-4 w-64" />
+                                        </CardHeader>
+                                        <CardContent className="space-y-3">
+                                            <Skeleton className="h-14 w-full" />
+                                            <Skeleton className="h-14 w-full" />
+                                        </CardContent>
+                                    </Card>
+                                }
+                            >
+                                {insights && (
+                                    <>
+                                        {/* Urgent Action Items Panel */}
+                                        {insights.action_items.length > 0 && (
+                                            <Card className="border-primary/20 bg-white shadow-sm">
+                                                <CardHeader className="pb-3">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <div className="flex items-center gap-2">
+                                                            <Inbox className="h-5 w-5 text-primary" />
+                                                            <CardTitle className="text-base sm:text-lg">Butuh Tindakan Anda</CardTitle>
+                                                        </div>
+                                                        <Badge className="bg-primary text-white text-xs">
+                                                            {insights.action_items.length} item
+                                                        </Badge>
+                                                    </div>
+                                                    <CardDescription>
+                                                        Dokumen yang menunggu persetujuan, revisi, atau tindak lanjut Anda saat ini.
+                                                    </CardDescription>
+                                                </CardHeader>
+                                                <CardContent className="space-y-2">
+                                                    {insights.action_items.map((item) => {
+                                                        const badgeClass =
+                                                            item.kind === 'approval'
+                                                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                                                : item.kind === 'process'
+                                                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                                                    : 'bg-orange-50 text-orange-800 border-orange-200';
+
+                                                        return (
+                                                            <Link
+                                                                key={item.key}
+                                                                href={item.url}
+                                                                className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200/80 hover:border-primary/40 hover:bg-primary/5 transition-all group"
+                                                            >
+                                                                <div className="min-w-0 flex-1">
+                                                                    <div className="flex items-center gap-2">
+                                                                        <p className="text-sm font-semibold text-slate-900 truncate">
+                                                                            {item.subject}
+                                                                        </p>
+                                                                        <span className="text-[11px] text-muted-foreground shrink-0">
+                                                                            #{item.submission_id}
+                                                                        </span>
+                                                                    </div>
+                                                                    <p className="text-xs text-primary truncate">{item.form_name}</p>
+                                                                    <p className="text-xs text-slate-500 truncate">{item.subtitle}</p>
+                                                                </div>
+                                                                <div className="flex items-center gap-2 shrink-0">
+                                                                    <Badge variant="outline" className={cn("text-[11px]", badgeClass)}>
+                                                                        {item.badge}
+                                                                    </Badge>
+                                                                    <ArrowUpRight className="h-4 w-4 text-slate-400 group-hover:text-primary transition-colors" />
+                                                                </div>
+                                                            </Link>
+                                                        );
+                                                    })}
+                                                </CardContent>
+                                            </Card>
+                                        )}
+
+                                        {/* 7-Day Activity Trend Chart */}
+                                        <Card className="border-slate-200/80 shadow-sm">
+                                            <CardHeader className="pb-3">
+                                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                                    <div>
+                                                        <div className="flex items-center gap-2">
+                                                            <BarChart3 className="h-5 w-5 text-primary" />
+                                                            <CardTitle className="text-base sm:text-lg">
+                                                                {isGlobalViewer ? "Tren Pengajuan 7 Hari Terakhir" : "Tren Pengajuan Anda (7 Hari)"}
+                                                            </CardTitle>
+                                                        </div>
+                                                        <CardDescription className="mt-0.5">
+                                                            Perbandingan dokumen masuk vs disetujui harian.
+                                                        </CardDescription>
+                                                    </div>
+                                                    <div className="flex items-center gap-2 self-start sm:self-auto">
+                                                        <Badge variant="outline" className="bg-slate-50 text-slate-700 font-medium">
+                                                            7 hari: {insights.weekly_trend.this_week_total}
+                                                        </Badge>
+                                                        <Badge
+                                                            variant="outline"
+                                                            className={cn(
+                                                                "font-medium",
+                                                                insights.weekly_trend.growth_pct >= 0
+                                                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                    : "bg-red-50 text-red-700 border-red-200"
+                                                            )}
+                                                        >
+                                                            {insights.weekly_trend.growth_pct >= 0 ? (
+                                                                <TrendingUp className="h-3 w-3 mr-1" />
+                                                            ) : (
+                                                                <TrendingDown className="h-3 w-3 mr-1" />
+                                                            )}
+                                                            {insights.weekly_trend.growth_pct >= 0 ? '+' : ''}
+                                                            {insights.weekly_trend.growth_pct}% vs minggu lalu
+                                                        </Badge>
+                                                    </div>
+                                                </div>
+                                            </CardHeader>
+                                            <CardContent>
+                                                {(() => {
+                                                    const maxVal = Math.max(
+                                                        1,
+                                                        ...insights.weekly_trend.days.map((d) => Math.max(d.submitted, d.approved))
+                                                    );
+                                                    return (
+                                                        <div className="space-y-4">
+                                                            <div className="grid grid-cols-7 gap-2 sm:gap-4 pt-2">
+                                                                {insights.weekly_trend.days.map((day) => {
+                                                                    const subHeight = Math.round((day.submitted / maxVal) * 100);
+                                                                    const appHeight = Math.round((day.approved / maxVal) * 100);
+
+                                                                    return (
+                                                                        <div key={day.date} className="flex flex-col items-center gap-1.5">
+                                                                            <div className="h-28 w-full flex items-end justify-center gap-1 bg-slate-50/80 rounded-lg px-1.5 pt-2 pb-1 border border-slate-100">
+                                                                                <div
+                                                                                    className="w-2.5 sm:w-3.5 rounded-t bg-primary/85 transition-all"
+                                                                                    style={{ height: `${day.submitted > 0 ? Math.max(10, subHeight) : 3}%` }}
+                                                                                    title={`${day.full_date}: ${day.submitted} masuk`}
+                                                                                />
+                                                                                <div
+                                                                                    className="w-2.5 sm:w-3.5 rounded-t bg-emerald-500 transition-all"
+                                                                                    style={{ height: `${day.approved > 0 ? Math.max(10, appHeight) : 3}%` }}
+                                                                                    title={`${day.full_date}: ${day.approved} disetujui`}
+                                                                                />
+                                                                            </div>
+                                                                            <div className="text-center">
+                                                                                <p className="text-[11px] font-semibold text-slate-700 leading-none">{day.label}</p>
+                                                                                <p className="text-[10px] text-muted-foreground mt-0.5">{day.submitted}/{day.approved}</p>
+                                                                            </div>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                            <div className="flex items-center justify-end gap-4 text-xs text-muted-foreground">
+                                                                <span className="flex items-center gap-1.5">
+                                                                    <span className="h-2.5 w-2.5 rounded-sm bg-primary/85" /> Masuk
+                                                                </span>
+                                                                <span className="flex items-center gap-1.5">
+                                                                    <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Disetujui
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })()}
+                                            </CardContent>
+                                        </Card>
+                                    </>
+                                )}
+                            </Deferred>
+
                             {isSuperAdmin ? (
-                                <Card>
+                                <Card className="border-slate-200/80 shadow-sm">
                                     <CardHeader className="pb-4">
                                         <div className="flex items-center gap-2">
                                             <Activity className="h-5 w-5 text-primary" />
@@ -453,11 +678,144 @@ export default function Dashboard({
 
                         {/* RIGHT COLUMN (1/3) */}
                         <div className="lg:col-span-1 space-y-6">
-                            {isSuperAdmin ? (
+                            {/* Status Breakdown & Top Forms */}
+                            <Deferred
+                                data="insights"
+                                fallback={
+                                    <Card className="border-slate-200/80 shadow-sm">
+                                        <CardHeader>
+                                            <Skeleton className="h-5 w-44" />
+                                            <Skeleton className="h-4 w-56" />
+                                        </CardHeader>
+                                        <CardContent className="space-y-3">
+                                            <Skeleton className="h-3 w-full" />
+                                            <Skeleton className="h-16 w-full" />
+                                            <Skeleton className="h-16 w-full" />
+                                        </CardContent>
+                                    </Card>
+                                }
+                            >
+                                {insights && (
+                                    <>
+                                        {/* Status Distribution Card */}
+                                        <Card className="border-slate-200/80 shadow-sm">
+                                            <CardHeader className="pb-3">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <CardTitle className="text-base sm:text-lg">
+                                                        {isGlobalViewer ? "Distribusi Status" : "Ringkasan Status Anda"}
+                                                    </CardTitle>
+                                                    <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold">
+                                                        {insights.status_breakdown.approval_rate}% Disetujui
+                                                    </Badge>
+                                                </div>
+                                                <CardDescription>
+                                                    Total {insights.status_breakdown.total} pengajuan tercatat
+                                                </CardDescription>
+                                            </CardHeader>
+                                            <CardContent className="space-y-4">
+                                                {/* Segmented Bar */}
+                                                {insights.status_breakdown.total > 0 && (
+                                                    <div className="h-2.5 w-full rounded-full overflow-hidden bg-slate-100 flex">
+                                                        <div
+                                                            className="bg-emerald-500"
+                                                            style={{ width: `${(insights.status_breakdown.approved / insights.status_breakdown.total) * 100}%` }}
+                                                            title={`Approved: ${insights.status_breakdown.approved}`}
+                                                        />
+                                                        <div
+                                                            className="bg-amber-400"
+                                                            style={{ width: `${(insights.status_breakdown.pending / insights.status_breakdown.total) * 100}%` }}
+                                                            title={`Pending: ${insights.status_breakdown.pending}`}
+                                                        />
+                                                        <div
+                                                            className="bg-orange-400"
+                                                            style={{ width: `${(insights.status_breakdown.returned / insights.status_breakdown.total) * 100}%` }}
+                                                            title={`Returned: ${insights.status_breakdown.returned}`}
+                                                        />
+                                                        <div
+                                                            className="bg-red-500"
+                                                            style={{ width: `${(insights.status_breakdown.rejected / insights.status_breakdown.total) * 100}%` }}
+                                                            title={`Rejected: ${insights.status_breakdown.rejected}`}
+                                                        />
+                                                    </div>
+                                                )}
+
+                                                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                                                    <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 p-2.5">
+                                                        <span className="text-emerald-700 font-medium">Disetujui</span>
+                                                        <p className="text-lg font-bold text-emerald-950 mt-0.5">{insights.status_breakdown.approved}</p>
+                                                    </div>
+                                                    <div className="rounded-lg border border-amber-100 bg-amber-50/60 p-2.5">
+                                                        <span className="text-amber-700 font-medium">Menunggu Approval</span>
+                                                        <p className="text-lg font-bold text-amber-950 mt-0.5">{insights.status_breakdown.pending}</p>
+                                                    </div>
+                                                    <div className="rounded-lg border border-orange-100 bg-orange-50/60 p-2.5">
+                                                        <span className="text-orange-700 font-medium">Revisi (Returned)</span>
+                                                        <p className="text-lg font-bold text-orange-950 mt-0.5">{insights.status_breakdown.returned}</p>
+                                                    </div>
+                                                    <div className="rounded-lg border border-red-100 bg-red-50/60 p-2.5">
+                                                        <span className="text-red-700 font-medium">Ditolak</span>
+                                                        <p className="text-lg font-bold text-red-950 mt-0.5">{insights.status_breakdown.rejected}</p>
+                                                    </div>
+                                                </div>
+
+                                                {(insights.status_breakdown.processing_pending > 0 || insights.status_breakdown.processing_completed > 0) && (
+                                                    <div className="pt-2 border-t flex items-center justify-between text-xs text-slate-600">
+                                                        <span>Proses Admin:</span>
+                                                        <div className="flex items-center gap-2">
+                                                            <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 text-[11px]">
+                                                                {insights.status_breakdown.processing_pending} Antre
+                                                            </Badge>
+                                                            <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[11px]">
+                                                                {insights.status_breakdown.processing_completed} Selesai
+                                                            </Badge>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </CardContent>
+                                        </Card>
+
+                                        {/* Top Active Forms (30 Days) */}
+                                        <Card className="border-slate-200/80 shadow-sm">
+                                            <CardHeader className="pb-3">
+                                                <CardTitle className="text-base sm:text-lg">Form Teraktif (30 Hari)</CardTitle>
+                                                <CardDescription>
+                                                    {isGlobalViewer ? "Distribusi pengajuan per template form." : "Form yang paling sering Anda ajukan."}
+                                                </CardDescription>
+                                            </CardHeader>
+                                            <CardContent className="space-y-3">
+                                                {insights.top_forms.length > 0 ? (
+                                                    insights.top_forms.map((tf) => (
+                                                        <div key={tf.form_id} className="space-y-1.5">
+                                                            <div className="flex items-center justify-between gap-2 text-xs">
+                                                                <span className="font-medium text-slate-800 truncate">{tf.form_name}</span>
+                                                                <span className="text-muted-foreground shrink-0">
+                                                                    {tf.count} ({tf.percentage}%)
+                                                                </span>
+                                                            </div>
+                                                            <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                                                                <div
+                                                                    className="h-full rounded-full bg-gradient-to-r from-primary to-secondary"
+                                                                    style={{ width: `${tf.percentage}%` }}
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    ))
+                                                ) : (
+                                                    <p className="text-xs text-muted-foreground text-center py-4">
+                                                        Belum ada pengajuan dalam 30 hari terakhir.
+                                                    </p>
+                                                )}
+                                            </CardContent>
+                                        </Card>
+                                    </>
+                                )}
+                            </Deferred>
+
+                            {isSuperAdmin && (
                                 <Deferred
                                     data="storage"
                                     fallback={
-                                        <Card>
+                                        <Card className="border-slate-200/80 shadow-sm">
                                             <CardHeader>
                                                 <Skeleton className="h-5 w-40" />
                                                 <Skeleton className="h-4 w-56" />
@@ -471,7 +829,7 @@ export default function Dashboard({
                                     }
                                 >
                                     {storage ? (
-                                        <Card>
+                                        <Card className="border-slate-200/80 shadow-sm">
                                             <CardHeader>
                                                 <div className="flex items-center gap-2">
                                                     <svg
@@ -524,14 +882,6 @@ export default function Dashboard({
                                         </Card>
                                     )}
                                 </Deferred>
-                            ) : (
-                                <Card className="flex items-center justify-center border-dashed bg-slate-50/50 min-h-[200px]">
-                                    <div className="text-center p-6">
-                                        <Activity className="h-10 w-10 text-muted-foreground mx-auto mb-3 opacity-50" />
-                                        <h3 className="font-medium text-muted-foreground">Approval Insights</h3>
-                                        <p className="text-sm text-muted-foreground/80">Track your pending & average response times below</p>
-                                    </div>
-                                </Card>
                             )}
                         </div>
                     </div>
