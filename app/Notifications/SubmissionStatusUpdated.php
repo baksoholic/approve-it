@@ -4,9 +4,11 @@ namespace App\Notifications;
 
 use App\Models\Submission;
 use App\Models\User;
+use App\Services\MailConfigService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\BroadcastMessage;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 class SubmissionStatusUpdated extends Notification implements ShouldQueue
@@ -19,14 +21,17 @@ class SubmissionStatusUpdated extends Notification implements ShouldQueue
 
     protected $status;
 
+    protected bool $notifyByEmail;
+
     /**
      * Create a new notification instance.
      */
-    public function __construct(Submission $submission, User $actor, string $status)
+    public function __construct(Submission $submission, User $actor, string $status, bool $notifyByEmail = false)
     {
         $this->submission = $submission;
         $this->actor = $actor;
         $this->status = $status;
+        $this->notifyByEmail = $notifyByEmail;
     }
 
     /**
@@ -36,7 +41,49 @@ class SubmissionStatusUpdated extends Notification implements ShouldQueue
      */
     public function via(object $notifiable): array
     {
-        return ['database', 'broadcast'];
+        $channels = ['database', 'broadcast'];
+
+        if (
+            $this->notifyByEmail
+            && in_array($this->status, ['approved', 'rejected'], true)
+            && ! empty($notifiable->email)
+            && app(MailConfigService::class)->shouldNotifySubmitterFinal()
+        ) {
+            $channels[] = 'mail';
+        }
+
+        return $channels;
+    }
+
+    /**
+     * Get the mail representation of the notification.
+     */
+    public function toMail(object $notifiable): MailMessage
+    {
+        app(MailConfigService::class)->applyConfig(null, true);
+        $this->submission->loadMissing('form');
+
+        $isApproved = $this->status === 'approved';
+        $statusLabel = $isApproved ? 'Disetujui (Approved)' : 'Ditolak (Rejected)';
+        $subjectTitle = $this->submission->subject ?: 'Tanpa Subjek';
+        $formName = $this->submission->form?->name ?: 'Form Pengajuan';
+
+        $mail = (new MailMessage)
+            ->subject("[ApproveIt] Pengajuan #{$this->submission->id} {$statusLabel}")
+            ->greeting("Halo, {$notifiable->name}")
+            ->line("Pengajuan dokumen Anda telah selesai ditinjau dengan status akhir: **{$statusLabel}**.")
+            ->line("Nomor Pengajuan: #{$this->submission->id}")
+            ->line("Judul / Perihal: {$subjectTitle}")
+            ->line("Jenis Form: {$formName}")
+            ->line("Keputusan Terakhir Oleh: {$this->actor->name}");
+
+        if ($isApproved && $this->submission->processing_status === 'pending') {
+            $mail->line('Dokumen Anda saat ini diteruskan ke tahap tindak lanjut Admin Pemroses.');
+        }
+
+        return $mail
+            ->action('Lihat Detail Pengajuan', route('submissions.show', [$this->submission->id, 'source' => 'my-submissions']))
+            ->line('Terima kasih telah menggunakan ApproveIt.');
     }
 
     /**

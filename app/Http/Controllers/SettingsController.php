@@ -2,20 +2,21 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Setting;
 use App\Models\BrandingAsset;
-use Illuminate\Http\Request;
-use Inertia\Inertia;
-
-use Illuminate\Support\Facades\Crypt;
+use App\Models\Setting;
+use App\Services\MailConfigService;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
+use Inertia\Inertia;
 
 class SettingsController extends Controller
 {
     /**
      * Display the settings form.
      */
-    public function index()
+    public function index(MailConfigService $mailConfigService)
     {
         $settings = Setting::all()->pluck('value', 'key');
         // Default text if not set
@@ -41,6 +42,8 @@ class SettingsController extends Controller
             }
         }
 
+        $smtpSettings = $mailConfigService->getSettings(true);
+
         return Inertia::render('Settings/Index', [
             'settings' => [
                 'google_client_id' => $settings['google_client_id'] ?? '',
@@ -48,6 +51,7 @@ class SettingsController extends Controller
                 'google_refresh_token' => $settings['google_refresh_token'] ?? '',
                 'google_folder_id' => $settings['google_folder_id'] ?? '',
                 'login_text' => $settings['login_text'] ?? $defaultLoginText,
+                ...$smtpSettings,
             ],
             'brandingAssets' => $brandingAssets,
         ]);
@@ -64,6 +68,16 @@ class SettingsController extends Controller
             'google_refresh_token' => 'nullable|string',
             'google_folder_id' => 'nullable|string',
             'login_text' => 'nullable|string',
+            'smtp_enabled' => 'nullable|boolean',
+            'smtp_host' => 'nullable|string|max:255',
+            'smtp_port' => 'nullable|integer|min:1|max:65535',
+            'smtp_username' => 'nullable|string|max:255',
+            'smtp_password' => 'nullable|string|max:500',
+            'smtp_encryption' => 'nullable|in:tls,ssl,none',
+            'smtp_from_address' => 'nullable|email|max:255',
+            'smtp_from_name' => 'nullable|string|max:255',
+            'smtp_notify_approvers' => 'nullable|boolean',
+            'smtp_notify_submitter_final' => 'nullable|boolean',
         ]);
 
         $fields = [
@@ -72,17 +86,29 @@ class SettingsController extends Controller
             'google_refresh_token',
             'google_folder_id',
             'login_text',
+            'smtp_enabled',
+            'smtp_host',
+            'smtp_port',
+            'smtp_username',
+            'smtp_password',
+            'smtp_encryption',
+            'smtp_from_address',
+            'smtp_from_name',
+            'smtp_notify_approvers',
+            'smtp_notify_submitter_final',
         ];
 
-        $encryptedFields = ['google_client_secret', 'google_refresh_token'];
+        $encryptedFields = ['google_client_secret', 'google_refresh_token', 'smtp_password'];
+        $booleanFields = ['smtp_enabled', 'smtp_notify_approvers', 'smtp_notify_submitter_final'];
 
         foreach ($fields as $key) {
             if ($request->has($key)) {
                 $value = $request->input($key);
 
-                // Encrypt sensitive fields if not empty
-                if (in_array($key, $encryptedFields) && !empty($value)) {
-                    $value = Crypt::encryptString($value);
+                if (in_array($key, $booleanFields, true)) {
+                    $value = filter_var($value, FILTER_VALIDATE_BOOLEAN) ? '1' : '0';
+                } elseif (in_array($key, $encryptedFields, true) && ! empty($value)) {
+                    $value = Crypt::encryptString((string) $value);
                 }
 
                 Setting::updateOrCreate(
@@ -93,6 +119,41 @@ class SettingsController extends Controller
         }
 
         return back()->with('success', 'Settings updated successfully.');
+    }
+
+    /**
+     * Send a test email using submitted or saved SMTP configuration.
+     */
+    public function testSmtp(Request $request, MailConfigService $mailConfigService)
+    {
+        $validated = $request->validate([
+            'test_email' => 'required|email',
+            'smtp_host' => 'nullable|string|max:255',
+            'smtp_port' => 'nullable|integer|min:1|max:65535',
+            'smtp_username' => 'nullable|string|max:255',
+            'smtp_password' => 'nullable|string|max:500',
+            'smtp_encryption' => 'nullable|in:tls,ssl,none',
+            'smtp_from_address' => 'nullable|email|max:255',
+            'smtp_from_name' => 'nullable|string|max:255',
+        ]);
+
+        try {
+            $mailConfigService->sendTestEmail($validated['test_email'], [
+                'smtp_host' => $validated['smtp_host'] ?? '',
+                'smtp_port' => $validated['smtp_port'] ?? 587,
+                'smtp_username' => $validated['smtp_username'] ?? '',
+                'smtp_password' => $validated['smtp_password'] ?? '',
+                'smtp_encryption' => $validated['smtp_encryption'] ?? 'tls',
+                'smtp_from_address' => $validated['smtp_from_address'] ?? '',
+                'smtp_from_name' => $validated['smtp_from_name'] ?? config('app.name', 'ApproveIt'),
+            ]);
+
+            return back()->with('success', "Email uji coba berhasil dikirim ke {$validated['test_email']}.");
+        } catch (\Throwable $e) {
+            Log::error('SMTP Test Failed', ['error' => $e->getMessage()]);
+
+            return back()->with('error', 'Gagal mengirim email uji coba: '.$e->getMessage());
+        }
     }
 
     /**

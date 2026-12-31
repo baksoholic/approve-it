@@ -270,10 +270,12 @@ class SubmissionController extends Controller
             $this->submissionService->logApprovalAction($submission, $request->status, $request->note);
 
             // 2. Handle Outcome (Global Status Update)
+            $reachedFinalDecision = false;
             if ($request->status === 'returned') {
                 $submission->update(['status' => 'returned']);
             } elseif ($request->status === 'rejected') {
                 $submission->update(['status' => 'rejected']);
+                $reachedFinalDecision = true;
             } elseif ($request->status === 'approved') {
                 // Logic depends on 'approval_type' (Sequential vs Parallel)
                 $approvalType = $submission->form->approval_type;
@@ -288,6 +290,7 @@ class SubmissionController extends Controller
                         // All approvers have approved -> Fully Approved
                         $submission->update(['status' => 'approved']);
                         $this->submissionService->markReadyForProcessingIfConfigured($submission);
+                        $reachedFinalDecision = true;
                     }
                     // If still pending approvals, submission stays pending (waiting for others)
                 } else {
@@ -308,12 +311,13 @@ class SubmissionController extends Controller
                         // No more approvals -> Fully Approved
                         $submission->update(['status' => 'approved']);
                         $this->submissionService->markReadyForProcessingIfConfigured($submission);
+                        $reachedFinalDecision = true;
                     }
                 }
             }
 
-            // Notify User
-            Notification::send($submission->user, new SubmissionStatusUpdated($submission, $user, $request->status));
+            // Notify User (Email is sent only when final global status is approved or rejected)
+            Notification::send($submission->user, new SubmissionStatusUpdated($submission, $user, $request->status, $reachedFinalDecision));
         });
 
         return back()->with('success', 'Submission status updated.');

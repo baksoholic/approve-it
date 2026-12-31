@@ -597,7 +597,7 @@ class SubmissionService
             $this->logActivity('force_approved', $description, $locked);
 
             if ($locked->user) {
-                Notification::send($locked->user, new SubmissionStatusUpdated($locked, $actor, 'approved'));
+                Notification::send($locked->user, new SubmissionStatusUpdated($locked, $actor, 'approved', true));
             }
 
             $completed = true;

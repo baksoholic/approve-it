@@ -3,6 +3,7 @@
 namespace App\Observers;
 
 use App\Models\Setting;
+use App\Services\MailConfigService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -29,6 +30,10 @@ class SettingObserver
         if ($this->isGoogleDriveSetting($setting->key)) {
             $this->clearGoogleDriveCache($setting->key);
         }
+
+        if ($this->isSmtpSetting($setting->key)) {
+            Cache::forget(MailConfigService::CACHE_KEY);
+        }
     }
 
     /**
@@ -39,6 +44,18 @@ class SettingObserver
         if ($this->isGoogleDriveSetting($setting->key)) {
             $this->clearGoogleDriveCache($setting->key);
         }
+
+        if ($this->isSmtpSetting($setting->key)) {
+            Cache::forget(MailConfigService::CACHE_KEY);
+        }
+    }
+
+    /**
+     * Check if the setting key is related to SMTP mail.
+     */
+    private function isSmtpSetting(string $key): bool
+    {
+        return in_array($key, MailConfigService::SETTING_KEYS, true);
     }
 
     /**

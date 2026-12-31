@@ -85,6 +85,7 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/settings', [\App\Http\Controllers\SettingsController::class, 'index'])->name('settings.index');
         Route::post('/settings', [\App\Http\Controllers\SettingsController::class, 'update'])->name('settings.update');
+        Route::post('/settings/test-smtp', [\App\Http\Controllers\SettingsController::class, 'testSmtp'])->name('settings.test-smtp');
         Route::post('/settings/assets', [\App\Http\Controllers\SettingsController::class, 'storeAsset'])->name('settings.store-asset');
         Route::delete('/settings/assets/{id}', [\App\Http\Controllers\SettingsController::class, 'destroyAsset'])->name('settings.destroy-asset');
         Route::inertia('/docs/google-drive', 'Docs/GoogleDrive')->name('docs.google-drive');

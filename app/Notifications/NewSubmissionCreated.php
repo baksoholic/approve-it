@@ -3,9 +3,11 @@
 namespace App\Notifications;
 
 use App\Models\Submission;
+use App\Services\MailConfigService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\BroadcastMessage;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 class NewSubmissionCreated extends Notification implements ShouldQueue
@@ -29,7 +31,37 @@ class NewSubmissionCreated extends Notification implements ShouldQueue
      */
     public function via(object $notifiable): array
     {
-        return ['database', 'broadcast'];
+        $channels = ['database', 'broadcast'];
+
+        if (! empty($notifiable->email) && app(MailConfigService::class)->shouldNotifyApprovers()) {
+            $channels[] = 'mail';
+        }
+
+        return $channels;
+    }
+
+    /**
+     * Get the mail representation of the notification.
+     */
+    public function toMail(object $notifiable): MailMessage
+    {
+        app(MailConfigService::class)->applyConfig(null, true);
+        $this->submission->loadMissing(['user', 'form']);
+
+        $subjectTitle = $this->submission->subject ?: 'Tanpa Subjek';
+        $formName = $this->submission->form?->name ?: 'Form Pengajuan';
+        $authorName = $this->submission->user?->name ?: 'Pemohon';
+
+        return (new MailMessage)
+            ->subject("[ApproveIt] Permintaan Approval: {$subjectTitle} (#{$this->submission->id})")
+            ->greeting("Halo, {$notifiable->name}")
+            ->line("Ada pengajuan dokumen baru yang menunggu persetujuan Anda.")
+            ->line("Nomor Pengajuan: #{$this->submission->id}")
+            ->line("Judul / Perihal: {$subjectTitle}")
+            ->line("Jenis Form: {$formName}")
+            ->line("Pemohon: {$authorName}")
+            ->action('Tinjau Pengajuan', route('submissions.show', [$this->submission->id, 'source' => 'approvals']))
+            ->line('Mohon segera melakukan peninjauan melalui aplikasi.');
     }
 
     /**

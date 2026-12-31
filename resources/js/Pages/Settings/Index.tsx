@@ -12,9 +12,18 @@ import {
     CardHeader,
     CardTitle,
 } from '@/Components/ui/card';
-import { HardDrive, Save, Info, ExternalLink, Loader2, Image as ImageIcon, Layout, Trash2 } from 'lucide-react';
+import { HardDrive, Save, Info, ExternalLink, Loader2, Image as ImageIcon, Layout, Trash2, Mail, Send } from 'lucide-react';
 import { Separator } from '@/Components/ui/separator';
 import { Textarea } from '@/Components/ui/textarea';
+import { Switch } from '@/Components/ui/switch';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/Components/ui/select';
+import { toast } from 'sonner';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -41,12 +50,24 @@ interface Props {
         google_refresh_token: string;
         google_folder_id: string;
         login_text: string;
+        smtp_enabled: boolean;
+        smtp_host: string;
+        smtp_port: number;
+        smtp_username: string;
+        smtp_password: string;
+        smtp_encryption: string;
+        smtp_from_address: string;
+        smtp_from_name: string;
+        smtp_notify_approvers: boolean;
+        smtp_notify_submitter_final: boolean;
     };
     brandingAssets: BrandingAsset[];
 }
 
 export default function Settings({ auth, settings, brandingAssets }: Props) {
     const [imagePreview, setImagePreview] = useState<string | null>(null);
+    const [testEmail, setTestEmail] = useState<string>(auth?.user?.email || '');
+    const [sendingTest, setSendingTest] = useState(false);
 
     // Separate form for Google Drive settings
     const googleForm = useForm({
@@ -54,6 +75,20 @@ export default function Settings({ auth, settings, brandingAssets }: Props) {
         google_client_secret: settings.google_client_secret,
         google_refresh_token: settings.google_refresh_token,
         google_folder_id: settings.google_folder_id,
+    });
+
+    // Separate form for Email SMTP settings
+    const smtpForm = useForm({
+        smtp_enabled: Boolean(settings.smtp_enabled),
+        smtp_host: settings.smtp_host || '',
+        smtp_port: Number(settings.smtp_port) || 587,
+        smtp_username: settings.smtp_username || '',
+        smtp_password: settings.smtp_password || '',
+        smtp_encryption: settings.smtp_encryption || 'tls',
+        smtp_from_address: settings.smtp_from_address || '',
+        smtp_from_name: settings.smtp_from_name || 'ApproveIt',
+        smtp_notify_approvers: Boolean(settings.smtp_notify_approvers),
+        smtp_notify_submitter_final: Boolean(settings.smtp_notify_submitter_final),
     });
 
     // Separate form for Login Text
@@ -72,6 +107,38 @@ export default function Settings({ auth, settings, brandingAssets }: Props) {
         googleForm.post(route('admin.settings.update'), {
             preserveScroll: true,
         });
+    };
+
+    const submitSmtp: FormEventHandler = (e) => {
+        e.preventDefault();
+        smtpForm.post(route('admin.settings.update'), {
+            preserveScroll: true,
+        });
+    };
+
+    const handleTestSmtp = () => {
+        if (!testEmail.trim()) {
+            toast.error('Masukkan alamat email tujuan uji coba.');
+            return;
+        }
+        setSendingTest(true);
+        router.post(
+            route('admin.settings.test-smtp'),
+            {
+                test_email: testEmail.trim(),
+                smtp_host: smtpForm.data.smtp_host,
+                smtp_port: smtpForm.data.smtp_port,
+                smtp_username: smtpForm.data.smtp_username,
+                smtp_password: smtpForm.data.smtp_password,
+                smtp_encryption: smtpForm.data.smtp_encryption,
+                smtp_from_address: smtpForm.data.smtp_from_address,
+                smtp_from_name: smtpForm.data.smtp_from_name,
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => setSendingTest(false),
+            }
+        );
     };
 
     const submitLogin: FormEventHandler = (e) => {
@@ -122,6 +189,18 @@ export default function Settings({ auth, settings, brandingAssets }: Props) {
         googleForm.data.google_folder_id !== settings.google_folder_id;
 
     const isLoginDirty = loginForm.data.login_text !== settings.login_text;
+
+    const isSmtpDirty =
+        smtpForm.data.smtp_enabled !== Boolean(settings.smtp_enabled) ||
+        smtpForm.data.smtp_host !== (settings.smtp_host || '') ||
+        Number(smtpForm.data.smtp_port) !== (Number(settings.smtp_port) || 587) ||
+        smtpForm.data.smtp_username !== (settings.smtp_username || '') ||
+        smtpForm.data.smtp_password !== (settings.smtp_password || '') ||
+        smtpForm.data.smtp_encryption !== (settings.smtp_encryption || 'tls') ||
+        smtpForm.data.smtp_from_address !== (settings.smtp_from_address || '') ||
+        smtpForm.data.smtp_from_name !== (settings.smtp_from_name || 'ApproveIt') ||
+        smtpForm.data.smtp_notify_approvers !== Boolean(settings.smtp_notify_approvers) ||
+        smtpForm.data.smtp_notify_submitter_final !== Boolean(settings.smtp_notify_submitter_final);
 
     return (
         <AuthenticatedLayout
@@ -217,6 +296,199 @@ export default function Settings({ auth, settings, brandingAssets }: Props) {
                                     </div>
                                     <Button disabled={googleForm.processing || !isGoogleDirty}>
                                         <Save className="w-4 h-4 mr-2" /> Save Credentials
+                                    </Button>
+                                </CardFooter>
+                            </Card>
+                        </form>
+
+                        {/* Email SMTP Configuration */}
+                        <form onSubmit={submitSmtp}>
+                            <Card className="border-gray-200">
+                                <CardHeader>
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div className="flex items-center gap-2">
+                                            <div className="p-2 bg-primary/10 text-primary rounded-lg">
+                                                <Mail className="w-5 h-5" />
+                                            </div>
+                                            <div>
+                                                <CardTitle>Email SMTP Notifications</CardTitle>
+                                                <CardDescription>
+                                                    Kirim notifikasi email ke approver dan pemohon (saat approved/rejected).
+                                                </CardDescription>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            <Label htmlFor="smtp_enabled" className="text-xs text-muted-foreground">
+                                                {smtpForm.data.smtp_enabled ? 'Aktif' : 'Nonaktif'}
+                                            </Label>
+                                            <Switch
+                                                id="smtp_enabled"
+                                                checked={smtpForm.data.smtp_enabled}
+                                                onCheckedChange={(checked) => smtpForm.setData('smtp_enabled', checked)}
+                                            />
+                                        </div>
+                                    </div>
+                                </CardHeader>
+                                <CardContent className="space-y-5">
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                        <div className="sm:col-span-2 space-y-2">
+                                            <Label htmlFor="smtp_host">SMTP Host</Label>
+                                            <Input
+                                                id="smtp_host"
+                                                value={smtpForm.data.smtp_host}
+                                                onChange={(e) => smtpForm.setData('smtp_host', e.target.value)}
+                                                placeholder="smtp.gmail.com"
+                                                className="font-mono text-sm"
+                                            />
+                                            {smtpForm.errors.smtp_host && <p className="text-sm text-red-500">{smtpForm.errors.smtp_host}</p>}
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label htmlFor="smtp_port">Port</Label>
+                                            <Input
+                                                id="smtp_port"
+                                                type="number"
+                                                value={smtpForm.data.smtp_port}
+                                                onChange={(e) => smtpForm.setData('smtp_port', parseInt(e.target.value, 10) || 587)}
+                                                placeholder="587"
+                                                className="font-mono text-sm"
+                                            />
+                                            {smtpForm.errors.smtp_port && <p className="text-sm text-red-500">{smtpForm.errors.smtp_port}</p>}
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                        <div className="sm:col-span-2 space-y-2">
+                                            <Label htmlFor="smtp_username">SMTP Username</Label>
+                                            <Input
+                                                id="smtp_username"
+                                                value={smtpForm.data.smtp_username}
+                                                onChange={(e) => smtpForm.setData('smtp_username', e.target.value)}
+                                                placeholder="noreply@domain.com"
+                                                className="font-mono text-sm"
+                                            />
+                                            {smtpForm.errors.smtp_username && <p className="text-sm text-red-500">{smtpForm.errors.smtp_username}</p>}
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label htmlFor="smtp_encryption">Encryption</Label>
+                                            <Select
+                                                value={smtpForm.data.smtp_encryption}
+                                                onValueChange={(val) => smtpForm.setData('smtp_encryption', val)}
+                                            >
+                                                <SelectTrigger id="smtp_encryption">
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="tls">TLS (587)</SelectItem>
+                                                    <SelectItem value="ssl">SSL (465)</SelectItem>
+                                                    <SelectItem value="none">None (25)</SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-2">
+                                        <Label htmlFor="smtp_password">SMTP Password / App Password</Label>
+                                        <Input
+                                            id="smtp_password"
+                                            type="password"
+                                            value={smtpForm.data.smtp_password}
+                                            onChange={(e) => smtpForm.setData('smtp_password', e.target.value)}
+                                            placeholder="••••••••••••••••••••"
+                                            className="font-mono text-sm"
+                                        />
+                                        {smtpForm.errors.smtp_password && <p className="text-sm text-red-500">{smtpForm.errors.smtp_password}</p>}
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div className="space-y-2">
+                                            <Label htmlFor="smtp_from_address">From Email Address</Label>
+                                            <Input
+                                                id="smtp_from_address"
+                                                type="email"
+                                                value={smtpForm.data.smtp_from_address}
+                                                onChange={(e) => smtpForm.setData('smtp_from_address', e.target.value)}
+                                                placeholder="noreply@approval.thi.web.id"
+                                            />
+                                            {smtpForm.errors.smtp_from_address && <p className="text-sm text-red-500">{smtpForm.errors.smtp_from_address}</p>}
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label htmlFor="smtp_from_name">From Name</Label>
+                                            <Input
+                                                id="smtp_from_name"
+                                                value={smtpForm.data.smtp_from_name}
+                                                onChange={(e) => smtpForm.setData('smtp_from_name', e.target.value)}
+                                                placeholder="ApproveIt"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <Separator />
+
+                                    {/* Notification Toggles */}
+                                    <div className="space-y-3">
+                                        <Label className="text-sm font-medium">Pemicu Notifikasi Email</Label>
+                                        <div className="flex items-center justify-between rounded-lg border p-3 bg-slate-50/70">
+                                            <div className="pr-4">
+                                                <p className="text-sm font-medium text-slate-900">Notifikasi ke Approver</p>
+                                                <p className="text-xs text-muted-foreground">
+                                                    Kirim email ke approver saat pengajuan baru masuk atau gilirannya tiba.
+                                                </p>
+                                            </div>
+                                            <Switch
+                                                checked={smtpForm.data.smtp_notify_approvers}
+                                                onCheckedChange={(checked) => smtpForm.setData('smtp_notify_approvers', checked)}
+                                            />
+                                        </div>
+                                        <div className="flex items-center justify-between rounded-lg border p-3 bg-slate-50/70">
+                                            <div className="pr-4">
+                                                <p className="text-sm font-medium text-slate-900">Notifikasi Status Akhir ke Pemohon</p>
+                                                <p className="text-xs text-muted-foreground">
+                                                    Kirim email ke pemohon saat status akhir pengajuan menjadi Approved atau Rejected.
+                                                </p>
+                                            </div>
+                                            <Switch
+                                                checked={smtpForm.data.smtp_notify_submitter_final}
+                                                onCheckedChange={(checked) => smtpForm.setData('smtp_notify_submitter_final', checked)}
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <Separator />
+
+                                    {/* Test Connection */}
+                                    <div className="space-y-2">
+                                        <Label htmlFor="test_email">Uji Kirim Email SMTP</Label>
+                                        <div className="flex gap-2">
+                                            <Input
+                                                id="test_email"
+                                                type="email"
+                                                value={testEmail}
+                                                onChange={(e) => setTestEmail(e.target.value)}
+                                                placeholder="email.tujuan@domain.com"
+                                            />
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                onClick={handleTestSmtp}
+                                                disabled={sendingTest || !smtpForm.data.smtp_host}
+                                                className="shrink-0"
+                                            >
+                                                {sendingTest ? (
+                                                    <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                                                ) : (
+                                                    <Send className="w-4 h-4 mr-1.5" />
+                                                )}
+                                                Test Email
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </CardContent>
+                                <CardFooter className="flex justify-between border-t bg-gray-50/50 p-6">
+                                    <div className="text-sm text-gray-500">
+                                        {smtpForm.recentlySuccessful && <span className="text-green-600">SMTP Settings Saved!</span>}
+                                    </div>
+                                    <Button disabled={smtpForm.processing || !isSmtpDirty}>
+                                        <Save className="w-4 h-4 mr-2" /> Save SMTP Settings
                                     </Button>
                                 </CardFooter>
                             </Card>

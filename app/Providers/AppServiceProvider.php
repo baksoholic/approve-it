@@ -82,6 +82,9 @@ class AppServiceProvider extends ServiceProvider
                 if (empty(config('services.google.redirect'))) {
                     config(['services.google.redirect' => url('/auth/google/callback')]);
                 }
+
+                // Apply SMTP settings from database if enabled
+                app(\App\Services\MailConfigService::class)->applyConfig();
             }
         } catch (\Exception $e) {
             // Database might not be ready or configured, skip dynamic settings

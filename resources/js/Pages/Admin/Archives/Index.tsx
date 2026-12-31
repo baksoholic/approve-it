@@ -184,6 +184,7 @@ export default function Archives({ auth, submissions, forms, filters }: Archives
                                             <SelectItem value="document_uploaded">Pending</SelectItem>
                                             <SelectItem value="pending">In Review</SelectItem>
                                             <SelectItem value="approved">Approved</SelectItem>
+                                            <SelectItem value="returned">Returned</SelectItem>
                                             <SelectItem value="rejected">Rejected</SelectItem>
                                         </SelectContent>
                                     </Select>
