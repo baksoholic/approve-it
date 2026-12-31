@@ -8,6 +8,7 @@ use App\Models\Submission;
 use App\Models\SubmissionApproval;
 use App\Models\User;
 use App\Notifications\NewSubmissionCreated;
+use App\Notifications\SubmissionReadyForProcessing;
 use App\Notifications\SubmissionStatusUpdated;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -199,16 +200,27 @@ class SubmissionService
             $form = $submission->form;
 
             // 1. Update Subject & Status
+            $wasReturnedByProcessor = $submission->processing_status === 'returned';
+
             $submission->update([
                 'subject' => $request->subject,
                 'status' => 'pending', // Reset status
+                'processing_status' => null,
+                'processed_by' => null,
+                'processed_at' => null,
+                'processing_note' => null,
             ]);
 
             // 2. Update Values (returns pending uploads array)
             $pendingUploads = $this->saveFieldValues($form, $submission, $request, true);
 
-            // 3. Reset Returned/Rejected Approvals
-            $submission->approvals()->whereIn('status', ['returned', 'rejected'])->update(['status' => 'pending']);
+            // 3. Reset Approvals (if returned by post-approval processor, restart full approval chain)
+            if ($wasReturnedByProcessor) {
+                $submission->approvals()->update(['status' => 'pending']);
+                $submission->update(['current_step' => 1]);
+            } else {
+                $submission->approvals()->whereIn('status', ['returned', 'rejected'])->update(['status' => 'pending']);
+            }
 
             // 4. Sync current_step for sequential approvals & notify active approvers
             $approversToNotify = collect();
@@ -403,6 +415,10 @@ class SubmissionService
             return ['allowed' => false, 'reason' => 'Cannot revert approval on an archived submission.'];
         }
 
+        if ($submission->processing_status === 'completed') {
+            return ['allowed' => false, 'reason' => 'Cannot revert approval because this submission has already been processed by admin.'];
+        }
+
         if ($approval->status === 'pending') {
             return ['allowed' => false, 'reason' => 'This approval is still pending and has not been decided yet.'];
         }
@@ -447,7 +463,13 @@ class SubmissionService
                 'note' => null,
             ]);
 
-            $submissionUpdate = ['status' => 'pending'];
+            $submissionUpdate = [
+                'status' => 'pending',
+                'processing_status' => null,
+                'processed_by' => null,
+                'processed_at' => null,
+                'processing_note' => null,
+            ];
             if ($lockedSubmission->form?->approval_type === 'sequential') {
                 $submissionUpdate['current_step'] = $lockedApproval->order;
             }
@@ -458,6 +480,82 @@ class SubmissionService
 
             if ($lockedSubmission->user) {
                 Notification::send($lockedSubmission->user, new SubmissionStatusUpdated($lockedSubmission, $actor, 'reverted'));
+            }
+        });
+    }
+
+    /**
+     * Mark a fully-approved submission as ready for post-approval processing if the form has an assigned processor.
+     */
+    public function markReadyForProcessingIfConfigured(Submission $submission): void
+    {
+        $submission->loadMissing(['form.processor', 'user']);
+
+        $processor = $submission->form?->processor;
+        if (! $processor) {
+            return;
+        }
+
+        $submission->update([
+            'processing_status' => 'pending',
+            'processed_by' => null,
+            'processed_at' => null,
+            'processing_note' => null,
+        ]);
+
+        Notification::send($processor, new SubmissionReadyForProcessing($submission));
+    }
+
+    /**
+     * Execute post-approval processing action (complete or return for revision).
+     */
+    public function processSubmission(Submission $submission, User $actor, string $action, ?string $note = null): void
+    {
+        $cleanNote = $note !== null ? trim($note) : null;
+
+        DB::transaction(function () use ($submission, $actor, $action, $cleanNote) {
+            $locked = Submission::whereKey($submission->id)->with(['user', 'form'])->lockForUpdate()->firstOrFail();
+
+            if ($action === 'complete') {
+                $locked->update([
+                    'processing_status' => 'completed',
+                    'processed_by' => $actor->id,
+                    'processed_at' => now(),
+                    'processing_note' => $cleanNote ?: null,
+                ]);
+
+                $description = "Submission #{$locked->id} was processed/completed by {$actor->name}";
+                if ($cleanNote) {
+                    $description .= ". Note: {$cleanNote}";
+                }
+
+                $this->logActivity('processed', $description, $locked);
+
+                if ($locked->user) {
+                    Notification::send($locked->user, new SubmissionStatusUpdated($locked, $actor, 'processed'));
+                }
+
+                return;
+            }
+
+            // Return for revision by processor
+            $locked->update([
+                'status' => 'returned',
+                'processing_status' => 'returned',
+                'processed_by' => $actor->id,
+                'processed_at' => now(),
+                'processing_note' => $cleanNote ?: null,
+            ]);
+
+            $description = "Submission #{$locked->id} was returned by processor {$actor->name}";
+            if ($cleanNote) {
+                $description .= ". Note: {$cleanNote}";
+            }
+
+            $this->logActivity('returned', $description, $locked);
+
+            if ($locked->user) {
+                Notification::send($locked->user, new SubmissionStatusUpdated($locked, $actor, 'returned'));
             }
         });
     }

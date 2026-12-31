@@ -27,6 +27,7 @@ import {
     ChevronUp,
     AlertTriangle,
     Timer,
+    ClipboardCheck,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ActivityLog } from '@/types/forms';
@@ -39,6 +40,7 @@ interface Stats {
     my_pending_submissions?: number;
     my_total_submissions?: number;
     my_approved_submissions?: number;
+    pending_processing?: number;
     // Super Admin Specific
     total_users?: number;
     total_forms?: number;
@@ -101,6 +103,7 @@ interface DashboardProps extends PageProps {
     stats: Stats;
     activities: ActivityLog[];
     isSuperAdmin: boolean;
+    isProcessor?: boolean;
     isGlobalViewer?: boolean;
     storage?: StorageQuota | null;
     overdueApprovals?: OverdueApprovalsData;
@@ -112,6 +115,7 @@ export default function Dashboard({
     stats,
     activities = [],
     isSuperAdmin,
+    isProcessor = false,
     isGlobalViewer = false,
     storage,
     overdueApprovals,
@@ -381,6 +385,28 @@ export default function Dashboard({
                                             </div>
                                             <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
                                         </Link>
+
+                                        {isProcessor && (
+                                            <Link href={route('admin.processing.index')} className="flex items-center justify-between p-4 rounded-lg border border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50 transition-colors group">
+                                                <div className="flex items-center gap-4">
+                                                    <div className="h-10 w-10 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                                                        <ClipboardCheck className="h-5 w-5" />
+                                                    </div>
+                                                    <div>
+                                                        <div className="flex items-center gap-2">
+                                                            <h4 className="font-medium text-emerald-950">Processing Queue</h4>
+                                                            {(stats.pending_processing || 0) > 0 && (
+                                                                <Badge className="bg-emerald-600 text-white text-[10px]">
+                                                                    {stats.pending_processing} menunggu
+                                                                </Badge>
+                                                            )}
+                                                        </div>
+                                                        <p className="text-sm text-muted-foreground">Proses dokumen yang sudah disetujui pejabat</p>
+                                                    </div>
+                                                </div>
+                                                <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-emerald-700 transition-colors" />
+                                            </Link>
+                                        )}
                                     </CardContent>
                                 </Card>
                             )}

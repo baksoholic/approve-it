@@ -69,7 +69,18 @@ import { FormPreview } from './Partials/FormPreview';
 const DRAFT_KEY = 'form_builder_draft';
 
 // --- Main Builder Component ---
-export default function Builder({ auth, users, form, defaultName }: PageProps<{ users: User[], form?: FormData & { id: number }, defaultName?: string }>) {
+export default function Builder({
+    auth,
+    users,
+    processors = [],
+    form,
+    defaultName,
+}: PageProps<{
+    users: User[];
+    processors?: { id: number; name: string; email: string }[];
+    form?: FormData & { id: number };
+    defaultName?: string;
+}>) {
     const isEditing = !!form;
     const [activeTab, setActiveTab] = useState<'build' | 'approvals' | 'preview'>('build');
     const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
@@ -118,6 +129,7 @@ export default function Builder({ auth, users, form, defaultName }: PageProps<{ 
         name: form?.name || defaultName || '',
         description: form?.description || '',
         approval_type: initialApprovalType,
+        processor_id: form?.processor_id ?? null,
         fields: initialFields,
         approvers: initialApprovers,
     });
@@ -581,6 +593,9 @@ export default function Builder({ auth, users, form, defaultName }: PageProps<{ 
                             {activeTab === 'approvals' && (
                                 <ApproverSettings
                                     users={users}
+                                    processors={processors}
+                                    processorId={data.processor_id ?? null}
+                                    setProcessorId={(val) => setData('processor_id', val)}
                                     approvers={data.approvers}
                                     approvalType={data.approval_type}
                                     setApprovalType={(val) => setData('approval_type', val)}

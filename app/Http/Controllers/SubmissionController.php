@@ -287,6 +287,7 @@ class SubmissionController extends Controller
                     if ($pendingCount === 0) {
                         // All approvers have approved -> Fully Approved
                         $submission->update(['status' => 'approved']);
+                        $this->submissionService->markReadyForProcessingIfConfigured($submission);
                     }
                     // If still pending approvals, submission stays pending (waiting for others)
                 } else {
@@ -306,6 +307,7 @@ class SubmissionController extends Controller
                     } else {
                         // No more approvals -> Fully Approved
                         $submission->update(['status' => 'approved']);
+                        $this->submissionService->markReadyForProcessingIfConfigured($submission);
                     }
                 }
             }
@@ -347,7 +349,15 @@ class SubmissionController extends Controller
         // Authorization via Policy
         Gate::authorize('view', $submission);
 
-        $submission->load(['form.fields', 'values', 'approvals.user', 'user', 'logs.user']);
+        $submission->load([
+            'form.fields',
+            'form.processor:id,name,email,avatar',
+            'processor:id,name,email,avatar',
+            'values',
+            'approvals.user',
+            'user',
+            'logs.user',
+        ]);
 
         $currentUser = auth()->user();
         foreach ($submission->approvals as $approval) {
@@ -373,6 +383,7 @@ class SubmissionController extends Controller
             'values' => $values,
             'canApprove' => Gate::allows('approve', $submission),
             'canEdit' => Gate::allows('update', $submission),
+            'canProcess' => Gate::allows('process', $submission),
         ]);
     }
 

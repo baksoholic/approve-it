@@ -20,6 +20,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('/submissions/{submission}', [\App\Http\Controllers\SubmissionController::class, 'update'])->name('submissions.update');
     Route::patch('/submissions/{submission}/status', [\App\Http\Controllers\SubmissionController::class, 'updateStatus'])->name('submissions.update-status');
     Route::patch('/submissions/{submission}/approvals/{approval}/revert', [\App\Http\Controllers\SubmissionController::class, 'revertApproval'])->name('submissions.revert-approval');
+    Route::post('/submissions/{submission}/process', [\App\Http\Controllers\ProcessorController::class, 'process'])->name('submissions.process');
     Route::get('/submissions/{submission}/view/{value}/{filename?}', [\App\Http\Controllers\SubmissionController::class, 'viewFile'])->name('submissions.view');
     Route::get('/submissions/{submission}/download/{value}', [\App\Http\Controllers\SubmissionController::class, 'downloadFile'])->name('submissions.download');
 
@@ -56,6 +57,11 @@ Route::middleware('auth')->group(function () {
         // Archives
         Route::get('archives', [\App\Http\Controllers\ArchiverController::class, 'index'])->name('archives.index');
         Route::patch('archives/{submission}/toggle', [\App\Http\Controllers\ArchiverController::class, 'toggleArchive'])->name('archives.toggle');
+    });
+
+    // Post-Approval Processing Routes (Superadmin & Processor)
+    Route::middleware(['role:superadmin,processor'])->prefix('admin')->name('admin.')->group(function () {
+        Route::get('processing', [\App\Http\Controllers\ProcessorController::class, 'index'])->name('processing.index');
     });
 
     // Superadmin Only Routes

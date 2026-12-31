@@ -3,10 +3,19 @@ import { ApproverData } from '@/types/form-builder';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
-import { Trash2, Plus } from 'lucide-react';
+import { Trash2, Plus, ClipboardCheck } from 'lucide-react';
+
+interface ProcessorUser {
+    id: number;
+    name: string;
+    email: string;
+}
 
 interface ApproverSettingsProps {
     users: User[];
+    processors: ProcessorUser[];
+    processorId: number | null;
+    setProcessorId: (id: number | null) => void;
     approvers: ApproverData[];
     approvalType: 'sequential' | 'parallel';
     setApprovalType: (type: 'sequential' | 'parallel') => void;
@@ -17,6 +26,9 @@ interface ApproverSettingsProps {
 
 export function ApproverSettings({
     users,
+    processors,
+    processorId,
+    setProcessorId,
     approvers,
     approvalType,
     setApprovalType,
@@ -118,6 +130,44 @@ export function ApproverSettings({
                     Add Approval Step
                 </Button>
             </div>
+
+            <Card>
+                <CardHeader className="pb-3 border-b bg-gray-50/50">
+                    <div className="flex items-center gap-2">
+                        <ClipboardCheck className="h-4 w-4 text-emerald-600" />
+                        <CardTitle className="text-base font-medium">Post-Approval Admin Processor (Optional)</CardTitle>
+                    </div>
+                </CardHeader>
+                <CardContent className="p-4 space-y-3">
+                    <p className="text-xs text-gray-500">
+                        Pilih 1 personil dengan role <strong>Processor</strong> yang bertugas menindaklanjuti dokumen setelah seluruh pejabat memberikan persetujuan (misalnya proses transfer/pencairan anggaran).
+                    </p>
+                    <Select
+                        value={processorId ? processorId.toString() : 'none'}
+                        onValueChange={(val) => setProcessorId(val === 'none' ? null : parseInt(val))}
+                    >
+                        <SelectTrigger className="w-full bg-white">
+                            <SelectValue placeholder="No post-approval processor" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="none">Tidak ada (Selesai setelah semua approval)</SelectItem>
+                            {processors.map((proc) => (
+                                <SelectItem key={proc.id} value={proc.id.toString()}>
+                                    <div className="flex flex-col text-left">
+                                        <span className="font-medium">{proc.name}</span>
+                                        <span className="text-xs text-gray-400">{proc.email}</span>
+                                    </div>
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    {processors.length === 0 && (
+                        <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">
+                            Belum ada user dengan role <strong>Processor</strong>. Atur role user di menu Manage Users terlebih dahulu.
+                        </p>
+                    )}
+                </CardContent>
+            </Card>
         </div>
     );
 }

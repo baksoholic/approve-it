@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Badge } from '@/Components/ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/Components/ui/avatar';
 import { SubmissionStatusBadge } from '@/Components/SubmissionStatusBadge';
-import { CheckCircle2, XCircle, Clock, Activity, ArrowLeft, Check, X, AlertCircle, Archive, Undo, RotateCcw } from 'lucide-react';
+import { CheckCircle2, XCircle, Clock, Activity, ArrowLeft, Check, X, AlertCircle, Archive, Undo, RotateCcw, ClipboardCheck } from 'lucide-react';
 import { format, isValid } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { SubmissionDetail, Approval } from '@/types/forms';
@@ -24,7 +24,8 @@ export default function Show({
     submission,
     canApprove,
     canEdit,
-}: PageProps<{ submission: SubmissionDetail; canApprove?: boolean; canEdit?: boolean }>) {
+    canProcess,
+}: PageProps<{ submission: SubmissionDetail; canApprove?: boolean; canEdit?: boolean; canProcess?: boolean }>) {
     const [actionType, setActionType] = useState<'approved' | 'rejected' | 'returned' | null>(null);
     const { data, setData, patch, processing, reset } = useForm({
         status: 'approved',
@@ -34,6 +35,12 @@ export default function Show({
     const [revertTarget, setRevertTarget] = useState<Approval | null>(null);
     const revertForm = useForm({
         reason: '',
+    });
+
+    const [processActionType, setProcessActionType] = useState<'complete' | 'return' | null>(null);
+    const processForm = useForm({
+        action: 'complete' as 'complete' | 'return',
+        note: '',
     });
 
     const revertLogs = submission.logs.filter((log) => log.action === 'reverted');
@@ -97,6 +104,43 @@ export default function Show({
         });
     };
 
+    const openProcessDialog = (action: 'complete' | 'return') => {
+        setProcessActionType(action);
+        processForm.setData({ action, note: '' });
+        processForm.clearErrors();
+    };
+
+    const closeProcessDialog = () => {
+        setProcessActionType(null);
+        processForm.reset();
+        processForm.clearErrors();
+    };
+
+    const submitProcess = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!processActionType) return;
+
+        if (processActionType === 'return' && processForm.data.note.trim().length === 0) {
+            toast.error('Alasan pengembalian wajib diisi.');
+            return;
+        }
+
+        processForm.post(route('submissions.process', submission.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                toast.success(
+                    processActionType === 'complete'
+                        ? 'Dokumen telah ditandai selesai diproses.'
+                        : 'Dokumen dikembalikan ke pemohon.'
+                );
+                closeProcessDialog();
+            },
+            onError: (errs) => {
+                toast.error(errs.note || 'Gagal memproses dokumen.');
+            },
+        });
+    };
+
     // Determine source for back button
     const { backRoute, backLabel } = (() => {
         const params = new URLSearchParams(window.location.search);
@@ -105,6 +149,7 @@ export default function Show({
         if (source === 'my-submissions') return { backRoute: route('user.forms.index', { tab: 'my-submissions' }), backLabel: 'My Submissions' };
         if (source === 'approvals') return { backRoute: route('user.forms.index', { tab: 'approvals' }), backLabel: 'Approvals' };
         if (source === 'history') return { backRoute: route('user.forms.index', { tab: 'history' }), backLabel: 'History' };
+        if (source === 'processing') return { backRoute: route('admin.processing.index'), backLabel: 'Processing Queue' };
         if (source === 'admin-submissions') {
             const formId = params.get('form_id');
             return {
@@ -296,6 +341,92 @@ export default function Show({
                                     </Button>
                                 </AlertDescription>
                             </Alert>
+                        )}
+
+                        {/* 1.6 Post-Approval Admin Processor Action & Status */}
+                        {(canProcess || submission.processing_status || submission.form.processor) && (
+                            <Card className={cn(
+                                submission.processing_status === 'completed'
+                                    ? "border-emerald-200 bg-emerald-50/50"
+                                    : submission.processing_status === 'pending'
+                                        ? "border-blue-200 bg-blue-50/50"
+                                        : "border-slate-200"
+                            )}>
+                                <CardHeader className="p-4 sm:p-6 pb-2 sm:pb-3">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2">
+                                            <ClipboardCheck className={cn(
+                                                "h-4 w-4 sm:h-5 sm:w-5",
+                                                submission.processing_status === 'completed' ? "text-emerald-600" : "text-blue-600"
+                                            )} />
+                                            <CardTitle className="text-base sm:text-lg">Admin Processing</CardTitle>
+                                        </div>
+                                        {submission.processing_status && (
+                                            <Badge variant="outline" className={cn(
+                                                "text-[11px] capitalize",
+                                                submission.processing_status === 'completed' && "bg-emerald-100 text-emerald-800 border-emerald-200",
+                                                submission.processing_status === 'pending' && "bg-amber-100 text-amber-800 border-amber-200",
+                                                submission.processing_status === 'returned' && "bg-red-100 text-red-800 border-red-200"
+                                            )}>
+                                                {submission.processing_status === 'completed'
+                                                    ? 'Selesai Diproses'
+                                                    : submission.processing_status === 'pending'
+                                                        ? 'Menunggu Proses'
+                                                        : 'Dikembalikan'}
+                                            </Badge>
+                                        )}
+                                    </div>
+                                </CardHeader>
+                                <CardContent className="p-4 sm:p-6 pt-0 sm:pt-0 space-y-3">
+                                    <div className="text-xs sm:text-sm text-gray-600 space-y-1">
+                                        <p>
+                                            Personil Pemroses:{' '}
+                                            <span className="font-medium text-gray-900">
+                                                {submission.processor?.name || submission.form.processor?.name || '-'}
+                                            </span>
+                                        </p>
+                                        {submission.processed_at && (
+                                            <p className="text-xs text-gray-500">
+                                                Waktu Proses: {format(new Date(submission.processed_at), 'MMM d, yyyy HH:mm')}
+                                            </p>
+                                        )}
+                                        {!submission.processing_status && submission.status === 'pending' && (
+                                            <p className="text-xs text-gray-500">
+                                                Akan masuk antrean pemroses setelah seluruh tahap approval disetujui.
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    {submission.processing_note && (
+                                        <div className="text-xs sm:text-sm text-gray-700 bg-white border rounded p-2.5">
+                                            <span className="font-semibold">Catatan: </span>
+                                            {submission.processing_note}
+                                        </div>
+                                    )}
+
+                                    {canProcess && (
+                                        <div className="flex gap-2 pt-1">
+                                            <Button
+                                                onClick={() => openProcessDialog('complete')}
+                                                className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+                                                size="sm"
+                                            >
+                                                <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                                                Selesai Diproses
+                                            </Button>
+                                            <Button
+                                                onClick={() => openProcessDialog('return')}
+                                                variant="outline"
+                                                size="sm"
+                                                className="border-amber-300 text-amber-800 hover:bg-amber-50"
+                                            >
+                                                <Undo className="mr-1.5 h-4 w-4" />
+                                                Kembalikan
+                                            </Button>
+                                        </div>
+                                    )}
+                                </CardContent>
+                            </Card>
                         )}
 
                         {/* 2. Approval Workflow (Moved Up) */}
@@ -530,6 +661,62 @@ export default function Show({
                     </form>
                 </DialogContent>
             </Dialog>
+            {/* Post-Approval Processing Dialog */}
+            <Dialog open={!!processActionType} onOpenChange={(open) => !open && closeProcessDialog()}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>
+                            {processActionType === 'complete' ? 'Selesaikan Proses Dokumen' : 'Kembalikan Dokumen ke Pemohon'}
+                        </DialogTitle>
+                        <DialogDescription>
+                            {processActionType === 'complete'
+                                ? 'Tandai pengajuan yang telah disetujui ini sudah selesai diproses/dicairkan.'
+                                : 'Pengajuan akan dikembalikan ke pemohon untuk diperbaiki dan perlu approval ulang.'}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={submitProcess} className="space-y-4 py-2">
+                        <div className="space-y-2">
+                            <Label htmlFor="show-process-note">
+                                {processActionType === 'return' ? 'Alasan Pengembalian (Wajib)' : 'Catatan Proses / No. Referensi (Opsional)'}
+                            </Label>
+                            <Textarea
+                                id="show-process-note"
+                                value={processForm.data.note}
+                                onChange={(e) => processForm.setData('note', e.target.value)}
+                                placeholder={
+                                    processActionType === 'return'
+                                        ? 'Tuliskan alasan pengembalian...'
+                                        : 'Contoh: Sudah transfer / pencairan selesai...'
+                                }
+                                className="min-h-[100px]"
+                                required={processActionType === 'return'}
+                            />
+                            {processForm.errors.note && (
+                                <p className="text-xs text-destructive">{processForm.errors.note}</p>
+                            )}
+                        </div>
+
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={closeProcessDialog}>
+                                Batal
+                            </Button>
+                            <Button
+                                type="submit"
+                                disabled={processForm.processing}
+                                className={
+                                    processActionType === 'complete'
+                                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                        : 'bg-amber-600 hover:bg-amber-700 text-white'
+                                }
+                            >
+                                {processActionType === 'complete' ? 'Konfirmasi Selesai' : 'Kembalikan Dokumen'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
             {/* Revert Approval Dialog */}
             <Dialog open={!!revertTarget} onOpenChange={(open) => !open && closeRevertDialog()}>
                 <DialogContent>

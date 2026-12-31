@@ -28,6 +28,11 @@ class SubmissionPolicy
             return true;
         }
 
+        // 4. Assigned post-approval processor can view submissions for their form
+        if ($user->role?->key === 'processor' && (int) $submission->form?->processor_id === (int) $user->id) {
+            return true;
+        }
+
         return false;
     }
 
@@ -76,5 +81,26 @@ class SubmissionPolicy
         }
 
         return $query->exists();
+    }
+
+    /**
+     * Determine whether the user can execute post-approval processing on the submission.
+     */
+    public function process(User $user, Submission $submission): bool
+    {
+        if ($submission->status !== 'approved' || $submission->processing_status !== 'pending') {
+            return false;
+        }
+
+        if ($submission->archived_at !== null) {
+            return false;
+        }
+
+        if ($user->role?->key === 'superadmin') {
+            return true;
+        }
+
+        return $user->role?->key === 'processor'
+            && (int) $submission->form?->processor_id === (int) $user->id;
     }
 }

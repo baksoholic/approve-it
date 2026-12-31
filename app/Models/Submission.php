@@ -14,6 +14,10 @@ class Submission extends Model
         'user_id',
         'data',
         'status',
+        'processing_status',
+        'processed_by',
+        'processed_at',
+        'processing_note',
         'subject',
         'archived_at',
     ];
@@ -21,6 +25,7 @@ class Submission extends Model
     protected $casts = [
         'data' => 'array',
         'archived_at' => 'datetime',
+        'processed_at' => 'datetime',
     ];
 
     public function form()
@@ -31,6 +36,11 @@ class Submission extends Model
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function processor()
+    {
+        return $this->belongsTo(User::class, 'processed_by');
     }
 
     public function values()

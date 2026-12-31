@@ -12,7 +12,7 @@ class Form extends Model
 {
     use HasFactory, SoftDeletes, MassPrunable;
 
-    protected $fillable = ['name', 'description', 'approval_type', 'is_active'];
+    protected $fillable = ['name', 'description', 'approval_type', 'processor_id', 'is_active'];
     protected $casts = [
         'is_active' => 'boolean',
     ];
@@ -33,6 +33,11 @@ class Form extends Model
     public function approvers()
     {
         return $this->hasMany(FormApprover::class)->orderBy('order');
+    }
+
+    public function processor()
+    {
+        return $this->belongsTo(User::class, 'processor_id');
     }
 
     public function submissions()

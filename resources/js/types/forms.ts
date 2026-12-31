@@ -30,6 +30,9 @@ export interface Form {
     name: string;
     slug: string;
     description?: string;
+    approval_type?: 'sequential' | 'parallel';
+    processor_id?: number | null;
+    processor?: { id: number; name: string; email: string; avatar?: string } | null;
     is_active?: boolean;
     created_at?: string;
     updated_at?: string;
@@ -53,6 +56,11 @@ export interface Submission {
     user_id: number;
     created_at: string;
     status: 'pending' | 'approved' | 'rejected' | 'returned';
+    processing_status?: 'pending' | 'completed' | 'returned' | null;
+    processed_by?: number | null;
+    processed_at?: string | null;
+    processing_note?: string | null;
+    processor?: { id: number; name: string; email: string; avatar?: string } | null;
     subject?: string | null;
     form: Form;
     approvals: any[]; // Define Approval type strictly if possible

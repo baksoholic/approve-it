@@ -13,10 +13,11 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // Create Roles (Only Superadmin and User)
+        // Create Roles
         $superadminRole = Role::firstOrCreate(['key' => 'superadmin'], ['name' => 'Superadmin']);
         $userRole = Role::firstOrCreate(['key' => 'user'], ['name' => 'User']);
         $archiverRole = Role::firstOrCreate(['key' => 'archiver'], ['name' => 'Archiver']);
+        $processorRole = Role::firstOrCreate(['key' => 'processor'], ['name' => 'Processor']);
 
         // Create Superadmin User
         User::firstOrCreate(

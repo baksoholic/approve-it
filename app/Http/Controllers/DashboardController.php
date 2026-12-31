@@ -24,6 +24,7 @@ class DashboardController extends Controller
 
         $roleKey = $user->role?->key;
         $isSuperAdmin = $roleKey === 'superadmin';
+        $isProcessor = $roleKey === 'processor';
         $isGlobalViewer = in_array($roleKey, ['superadmin', 'archiver'], true);
 
         $stats = [];
@@ -46,7 +47,7 @@ class DashboardController extends Controller
                 ->take(10)
                 ->get();
         } else {
-            // Regular User / Archiver Stats
+            // Regular User / Archiver / Processor Stats
             $stats = [
                 'pending_approvals' => SubmissionApproval::where('user_id', $user->id)
                     ->where('status', 'pending')
@@ -64,6 +65,13 @@ class DashboardController extends Controller
                 'my_approved_submissions' => Submission::where('user_id', $user->id)
                     ->where('status', 'approved')
                     ->count(),
+
+                'pending_processing' => $isProcessor
+                    ? Submission::where('status', 'approved')
+                        ->where('processing_status', 'pending')
+                        ->whereHas('form', fn ($f) => $f->where('processor_id', $user->id))
+                        ->count()
+                    : 0,
             ];
         }
 
@@ -71,6 +79,7 @@ class DashboardController extends Controller
             'stats' => $stats,
             'activities' => $activities,
             'isSuperAdmin' => $isSuperAdmin,
+            'isProcessor' => $isProcessor,
             'isGlobalViewer' => $isGlobalViewer,
             'storage' => Inertia::defer(fn () => $isSuperAdmin ? $googleDriveService->getQuota() : null),
             'overdueApprovals' => Inertia::defer(fn () => $dashboardService->getOverdueApprovals($user, $isGlobalViewer)),

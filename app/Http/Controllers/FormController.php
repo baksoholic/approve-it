@@ -44,6 +44,9 @@ class FormController extends Controller
             'users' => User::whereHas('role', function ($q) {
                 $q->where('key', 'user');
             })->get(),
+            'processors' => User::whereHas('role', function ($q) {
+                $q->where('key', 'processor');
+            })->get(['id', 'name', 'email']),
             'defaultName' => $defaultName,
         ]);
     }
@@ -60,6 +63,7 @@ class FormController extends Controller
             'name' => 'nullable|string|max:255|unique:forms,name',
             'description' => 'nullable|string',
             'approval_type' => 'required|in:sequential,parallel',
+            'processor_id' => 'nullable|exists:users,id',
             'fields' => 'required|array|min:1',
             'fields.*.label' => 'required|string',
             'fields.*.type' => 'required|in:text,number,checkbox,file,url,date,textarea,email,phone,datetime,daterange',
@@ -95,6 +99,7 @@ class FormController extends Controller
                 'name' => $name,
                 'description' => $request->description,
                 'approval_type' => $request->approval_type,
+                'processor_id' => $request->processor_id ?: null,
             ]);
 
             // Use Service to sync fields and approvers
@@ -178,6 +183,9 @@ class FormController extends Controller
             'users' => User::whereDoesntHave('role', function ($query) {
                 $query->where('name', 'admin');
             })->get(['id', 'name', 'email']), // Filter admins if needed
+            'processors' => User::whereHas('role', function ($q) {
+                $q->where('key', 'processor');
+            })->get(['id', 'name', 'email']),
         ]);
     }
 
@@ -190,6 +198,7 @@ class FormController extends Controller
             'name' => 'nullable|string|max:255|unique:forms,name,' . $form->id,
             'description' => 'nullable|string',
             'approval_type' => 'required|in:sequential,parallel',
+            'processor_id' => 'nullable|exists:users,id',
             'fields' => 'required|array|min:1',
             'fields.*.label' => 'required|string',
             'fields.*.type' => 'required|in:text,number,checkbox,file,url,date,textarea,email,phone,datetime,daterange',
@@ -224,6 +233,7 @@ class FormController extends Controller
                 'name' => $name,
                 'description' => $request->description,
                 'approval_type' => $request->approval_type,
+                'processor_id' => $request->processor_id ?: null,
             ]);
 
             // Use Service to sync fields and approvers

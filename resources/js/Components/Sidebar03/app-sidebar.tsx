@@ -25,6 +25,7 @@ import {
   TrendingUp,
   Users,
   FileText,
+  ClipboardCheck,
 } from "lucide-react";
 import { Logo } from "./logo";
 
@@ -77,6 +78,13 @@ export const dashboardRoutes: Route[] = [
     icon: <FileText className="size-4" />,
     link: route('user.forms.index'),
     activeRoutes: [route('admin.forms.index')], // Also active when on Manage Forms page
+  },
+  {
+    id: "processing",
+    title: "Processing Queue",
+    icon: <ClipboardCheck className="size-4" />,
+    link: route('admin.processing.index'),
+    allowedRoles: ['superadmin', 'processor'],
   },
   {
     id: "archives",

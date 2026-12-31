@@ -33,6 +33,7 @@ export interface FormData {
     name: string;
     description: string;
     approval_type: 'sequential' | 'parallel';
+    processor_id?: number | null;
     fields: FormFieldData[];
     approvers: ApproverData[];
 }

@@ -3,6 +3,7 @@ import { PaginatedData } from '@/types';
 import { Submission } from '@/types/forms';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/Components/ui/card';
 import { SubmissionStatusBadge } from '@/Components/SubmissionStatusBadge';
+import { Badge } from '@/Components/ui/badge';
 import Pagination from '@/Components/Pagination';
 import { EmptyState } from '@/Components/ui/empty-state';
 import { Send } from 'lucide-react';
@@ -98,7 +99,19 @@ export default function MySubmissionsList({ submissions }: MySubmissionsListProp
                                     </td>
                                     <td className="px-6 py-4 text-slate-500">{new Date(sub.created_at).toLocaleDateString()}</td>
                                     <td className="px-6 py-4">
-                                        <SubmissionStatusBadge status={sub.status} />
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                            <SubmissionStatusBadge status={sub.status} />
+                                            {sub.processing_status === 'pending' && (
+                                                <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-700 border-amber-200">
+                                                    Menunggu Proses
+                                                </Badge>
+                                            )}
+                                            {sub.processing_status === 'completed' && (
+                                                <Badge variant="outline" className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200">
+                                                    Selesai Diproses
+                                                </Badge>
+                                            )}
+                                        </div>
                                     </td>
                                     <td className="px-6 py-4">
                                         <div className="flex items-center gap-1.5 flex-wrap">
