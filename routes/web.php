@@ -68,6 +68,8 @@ Route::middleware('auth')->group(function () {
     Route::middleware(['role:superadmin'])->prefix('admin')->name('admin.')->group(function () {
         Route::post('submissions/{submission}/force-complete', [\App\Http\Controllers\SubmissionController::class, 'forceComplete'])->name('submissions.force-complete');
         Route::post('submissions/bulk-force-complete', [\App\Http\Controllers\SubmissionController::class, 'bulkForceComplete'])->name('submissions.bulk-force-complete');
+        Route::post('dashboard/approver-metrics/{user}/exclude', [\App\Http\Controllers\DashboardController::class, 'excludeApproverMetric'])->name('dashboard.approvers.exclude');
+        Route::delete('dashboard/approver-metrics/{user}/restore', [\App\Http\Controllers\DashboardController::class, 'restoreApproverMetric'])->name('dashboard.approvers.restore');
 
         Route::resource('users', \App\Http\Controllers\UserController::class);
 

@@ -2,12 +2,93 @@
 
 namespace App\Services;
 
+use App\Models\Setting;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class DashboardService
 {
+    public const EXCLUDED_APPROVERS_SETTING_KEY = 'excluded_approver_metric_ids';
+
+    /**
+     * Get list of user IDs excluded from the approver response-time ranking.
+     *
+     * @return array<int, int>
+     */
+    public function getExcludedApproverMetricIds(): array
+    {
+        if (! Schema::hasTable('settings')) {
+            return [];
+        }
+
+        $raw = Setting::where('key', self::EXCLUDED_APPROVERS_SETTING_KEY)->value('value');
+        if (! $raw) {
+            return [];
+        }
+
+        $decoded = json_decode($raw, true);
+        if (! is_array($decoded)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_map('intval', $decoded)));
+    }
+
+    /**
+     * Exclude a user from the approver response-time ranking (preserves all user & submission records).
+     */
+    public function excludeApproverFromMetrics(int $userId): void
+    {
+        $ids = $this->getExcludedApproverMetricIds();
+        if (! in_array($userId, $ids, true)) {
+            $ids[] = $userId;
+            Setting::updateOrCreate(
+                ['key' => self::EXCLUDED_APPROVERS_SETTING_KEY],
+                ['value' => json_encode(array_values($ids))]
+            );
+        }
+    }
+
+    /**
+     * Restore a previously excluded user back to the approver response-time ranking.
+     */
+    public function restoreApproverToMetrics(int $userId): void
+    {
+        $ids = array_values(array_filter(
+            $this->getExcludedApproverMetricIds(),
+            fn (int $id) => $id !== $userId
+        ));
+
+        Setting::updateOrCreate(
+            ['key' => self::EXCLUDED_APPROVERS_SETTING_KEY],
+            ['value' => json_encode($ids)]
+        );
+    }
+
+    /**
+     * Fetch basic info of excluded approvers for restore controls.
+     *
+     * @return array<int, array{user_id: int, name: string, email: string}>
+     */
+    public function getExcludedApproverUsers(): array
+    {
+        $ids = $this->getExcludedApproverMetricIds();
+        if (empty($ids)) {
+            return [];
+        }
+
+        return User::whereIn('id', $ids)
+            ->orderBy('name')
+            ->get(['id', 'name', 'email'])
+            ->map(fn (User $u) => [
+                'user_id' => $u->id,
+                'name' => $u->name,
+                'email' => $u->email,
+            ])
+            ->all();
+    }
     /**
      * Format duration in seconds into a concise human-readable Indonesian label.
      */
@@ -188,6 +269,8 @@ class DashboardService
      */
     public function getApproverAverageTimes(?int $onlyUserId = null): array
     {
+        $excludedIds = $onlyUserId === null ? $this->getExcludedApproverMetricIds() : [];
+
         $rows = DB::table('submission_approvals as sa')
             ->join('submissions as s', 's.id', '=', 'sa.submission_id')
             ->join('forms as f', 'f.id', '=', 's.form_id')
@@ -197,6 +280,7 @@ class DashboardService
                 'sa.user_id',
                 'sa.order',
                 'sa.status',
+                'sa.note',
                 'sa.updated_at as approval_updated_at',
                 's.status as submission_status',
                 's.current_step',
@@ -228,6 +312,10 @@ class DashboardService
             }
 
             $uid = (int) $row->user_id;
+            if (! empty($excludedIds) && in_array($uid, $excludedIds, true)) {
+                continue;
+            }
+
             if (! isset($stats[$uid])) {
                 $stats[$uid] = [
                     'user_id' => $uid,
@@ -260,6 +348,11 @@ class DashboardService
             }
 
             if (! in_array($row->status, ['approved', 'rejected', 'returned'], true) || ! $row->approval_updated_at) {
+                continue;
+            }
+
+            // Exclude approvals that were force-completed by Superadmin so stale replacements don't skew approver metrics
+            if (is_string($row->note) && str_starts_with($row->note, '[Diselesaikan oleh Superadmin ')) {
                 continue;
             }
 

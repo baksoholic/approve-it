@@ -1,10 +1,18 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, Link, Deferred } from '@inertiajs/react';
+import { Head, Link, Deferred, router } from '@inertiajs/react';
 import { PageProps } from '@/types';
 import { Button } from '@/Components/ui/button';
 import { Badge } from '@/Components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/Components/ui/avatar';
 import { Skeleton } from '@/Components/ui/skeleton';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/Components/ui/dropdown-menu';
 import {
     Card,
     CardContent,
@@ -33,6 +41,8 @@ import {
     BarChart3,
     Inbox,
     ArrowUpRight,
+    EyeOff,
+    RotateCcw,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ActivityLog } from '@/types/forms';
@@ -156,6 +166,12 @@ interface DashboardInsights {
     action_items: ActionRequiredItem[];
 }
 
+interface ExcludedApproverItem {
+    user_id: number;
+    name: string;
+    email: string;
+}
+
 interface DashboardProps extends PageProps {
     stats: Stats;
     activities: ActivityLog[];
@@ -166,6 +182,7 @@ interface DashboardProps extends PageProps {
     insights?: DashboardInsights;
     overdueApprovals?: OverdueApprovalsData;
     approverAverages?: ApproverAverageItem[];
+    excludedApprovers?: ExcludedApproverItem[];
 }
 
 export default function Dashboard({
@@ -179,10 +196,35 @@ export default function Dashboard({
     insights,
     overdueApprovals,
     approverAverages,
+    excludedApprovers = [],
 }: DashboardProps) {
     const [showAllActivities, setShowAllActivities] = useState(false);
+    const [updatingMetricUserId, setUpdatingMetricUserId] = useState<number | null>(null);
     const INITIAL_ACTIVITY_COUNT = 5;
     const visibleActivities = showAllActivities ? activities : activities.slice(0, INITIAL_ACTIVITY_COUNT);
+
+    const handleExcludeApprover = (row: ApproverAverageItem) => {
+        if (!confirm(`Keluarkan "${row.name}" dari daftar peringkat waktu respon approver? Data pengajuan dan riwayat approval miliknya tetap aman.`)) {
+            return;
+        }
+        setUpdatingMetricUserId(row.user_id);
+        router.post(
+            route('admin.dashboard.approvers.exclude', row.user_id),
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setUpdatingMetricUserId(null),
+            }
+        );
+    };
+
+    const handleRestoreApprover = (item: ExcludedApproverItem) => {
+        setUpdatingMetricUserId(item.user_id);
+        router.delete(route('admin.dashboard.approvers.restore', item.user_id), {
+            preserveScroll: true,
+            onFinish: () => setUpdatingMetricUserId(null),
+        });
+    };
 
     // Regular User Cards
     const userStatCards = [
@@ -984,15 +1026,49 @@ export default function Dashboard({
                         {/* 2. Rata-rata Waktu Respon per Approver */}
                         <Card>
                             <CardHeader className="pb-3">
-                                <div className="flex items-center gap-2">
-                                    <Timer className="h-5 w-5 text-primary" />
-                                    <CardTitle className="text-base sm:text-lg">
-                                        {isGlobalViewer ? "Rata-rata Waktu Respon per Approver" : "Rata-rata Waktu Respon Anda"}
-                                    </CardTitle>
+                                <div className="flex items-start justify-between gap-3">
+                                    <div>
+                                        <div className="flex items-center gap-2">
+                                            <Timer className="h-5 w-5 text-primary" />
+                                            <CardTitle className="text-base sm:text-lg">
+                                                {isGlobalViewer ? "Rata-rata Waktu Respon per Approver" : "Rata-rata Waktu Respon Anda"}
+                                            </CardTitle>
+                                        </div>
+                                        <CardDescription className="mt-1">
+                                            Dihitung dari pengajuan masuk / tahap sebelumnya hingga keputusan diberikan.
+                                        </CardDescription>
+                                    </div>
+                                    {isSuperAdmin && excludedApprovers && excludedApprovers.length > 0 && (
+                                        <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
+                                                <Button variant="outline" size="sm" className="h-8 text-xs shrink-0">
+                                                    <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+                                                    Pulihkan ({excludedApprovers.length})
+                                                </Button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="end" className="w-64">
+                                                <DropdownMenuLabel className="text-xs text-muted-foreground">
+                                                    Approver yang Dikeluarkan
+                                                </DropdownMenuLabel>
+                                                <DropdownMenuSeparator />
+                                                {excludedApprovers.map((item) => (
+                                                    <DropdownMenuItem
+                                                        key={item.user_id}
+                                                        disabled={updatingMetricUserId === item.user_id}
+                                                        onClick={() => handleRestoreApprover(item)}
+                                                        className="flex items-center justify-between gap-2 cursor-pointer"
+                                                    >
+                                                        <div className="min-w-0">
+                                                            <p className="text-xs font-medium truncate">{item.name}</p>
+                                                            <p className="text-[10px] text-muted-foreground truncate">{item.email}</p>
+                                                        </div>
+                                                        <span className="text-[11px] text-primary font-medium shrink-0">Pulihkan</span>
+                                                    </DropdownMenuItem>
+                                                ))}
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
+                                    )}
                                 </div>
-                                <CardDescription>
-                                    Dihitung dari pengajuan masuk / tahap sebelumnya hingga keputusan diberikan.
-                                </CardDescription>
                             </CardHeader>
                             <CardContent>
                                 <Deferred
@@ -1014,11 +1090,12 @@ export default function Dashboard({
                                                         <th className="px-3 py-3 text-center">Diproses</th>
                                                         <th className="px-3 py-3 text-center">Pending</th>
                                                         <th className="px-4 py-3 text-right">Rata-rata</th>
+                                                        {isSuperAdmin && <th className="px-2 py-3 w-10"></th>}
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-slate-100">
                                                     {approverAverages.map((row) => (
-                                                        <tr key={row.user_id} className="hover:bg-slate-50/60">
+                                                        <tr key={row.user_id} className="hover:bg-slate-50/60 group">
                                                             <td className="px-4 py-3">
                                                                 <div className="flex items-center gap-2.5 min-w-0">
                                                                     <Avatar className="h-8 w-8 shrink-0">
@@ -1055,6 +1132,21 @@ export default function Dashboard({
                                                                     {row.avg_human}
                                                                 </Badge>
                                                             </td>
+                                                            {isSuperAdmin && (
+                                                                <td className="px-2 py-3 text-right">
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        disabled={updatingMetricUserId === row.user_id}
+                                                                        onClick={() => handleExcludeApprover(row)}
+                                                                        className="h-7 w-7 text-slate-400 hover:text-red-600 hover:bg-red-50"
+                                                                        title={`Keluarkan ${row.name} dari peringkat ini`}
+                                                                    >
+                                                                        <EyeOff className="h-3.5 w-3.5" />
+                                                                    </Button>
+                                                                </td>
+                                                            )}
                                                         </tr>
                                                     ))}
                                                 </tbody>

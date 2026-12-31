@@ -9,6 +9,7 @@ use App\Models\SubmissionApproval;
 use App\Models\User; // Import User
 use App\Services\DashboardService;
 use App\Services\GoogleDriveService;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class DashboardController extends Controller
@@ -85,6 +86,35 @@ class DashboardController extends Controller
             'insights' => Inertia::defer(fn () => $dashboardService->getDashboardInsights($user, $isGlobalViewer, $isProcessor)),
             'overdueApprovals' => Inertia::defer(fn () => $dashboardService->getOverdueApprovals($user, $isGlobalViewer)),
             'approverAverages' => Inertia::defer(fn () => $dashboardService->getApproverAverageTimes($isGlobalViewer ? null : $user->id)),
+            'excludedApprovers' => Inertia::defer(fn () => $isSuperAdmin ? $dashboardService->getExcludedApproverUsers() : []),
         ]);
+    }
+
+    /**
+     * Exclude a user from the approver response-time ranking (Superadmin only).
+     */
+    public function excludeApproverMetric(Request $request, User $user, DashboardService $dashboardService)
+    {
+        if (auth()->user()?->role?->key !== 'superadmin') {
+            abort(403);
+        }
+
+        $dashboardService->excludeApproverFromMetrics($user->id);
+
+        return back()->with('success', "{$user->name} telah dikeluarkan dari peringkat waktu respon approver.");
+    }
+
+    /**
+     * Restore a previously excluded user back into the approver response-time ranking (Superadmin only).
+     */
+    public function restoreApproverMetric(Request $request, User $user, DashboardService $dashboardService)
+    {
+        if (auth()->user()?->role?->key !== 'superadmin') {
+            abort(403);
+        }
+
+        $dashboardService->restoreApproverToMetrics($user->id);
+
+        return back()->with('success', "{$user->name} telah dikembalikan ke peringkat waktu respon approver.");
     }
 }
