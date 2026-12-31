@@ -35,8 +35,8 @@ A robust, full-stack application for managing implementation of document submiss
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/ramadhafidz/pengajuan-dokumen.git
-cd pengajuan-dokumen
+git clone https://github.com/baksoholic/approve-it.git
+cd approve-it
 ```
 
 ### 2. Install Backend Dependencies

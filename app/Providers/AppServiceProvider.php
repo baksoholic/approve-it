@@ -78,8 +78,10 @@ class AppServiceProvider extends ServiceProvider
                     config(['filesystems.disks.google.folderId' => $settings['google_folder_id']]);
                 }
 
-                // Socialite redirect URI (from env or default)
-                config(['services.google.redirect' => env('GOOGLE_REDIRECT_URI', url('/auth/google/callback'))]);
+                // Socialite redirect URI (fallback to callback URL if not set in config/env)
+                if (empty(config('services.google.redirect'))) {
+                    config(['services.google.redirect' => url('/auth/google/callback')]);
+                }
             }
         } catch (\Exception $e) {
             // Database might not be ready or configured, skip dynamic settings

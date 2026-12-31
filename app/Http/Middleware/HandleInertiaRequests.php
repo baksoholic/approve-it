@@ -39,12 +39,12 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->query('error_code') === 'upload_limit_exceeded'
-                    ? 'File yang Anda upload terlalu besar. Maksimal '.(int) env('MAX_UPLOAD_SIZE', 10240) / 1024 .'MB.'
+                    ? 'File yang Anda upload terlalu besar. Maksimal '.(config('filesystems.max_upload_size', 10240) / 1024).'MB.'
                     : $request->session()->get('error'),
                 'warning' => fn () => $request->session()->get('warning'),
             ],
             'config' => [
-                'max_upload_size' => (int) env('MAX_UPLOAD_SIZE', 10240),
+                'max_upload_size' => config('filesystems.max_upload_size', 10240),
             ],
         ];
     }

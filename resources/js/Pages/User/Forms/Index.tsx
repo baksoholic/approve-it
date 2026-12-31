@@ -2,7 +2,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, router, Link, Deferred } from '@inertiajs/react';
 import { PageProps, PaginatedData } from '@/types';
 import { Form, Submission, IncomingApproval } from '@/types/forms';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Badge } from '@/Components/ui/badge';
@@ -64,30 +64,65 @@ export default function FormsIndex({ auth, forms, mySubmissions, incomingApprova
     const [search, setSearch] = useState(filters.search || '');
     const [statusFilter, setStatusFilter] = useState(filters.status || 'all');
     const [viewType, setViewType] = useState<'grid' | 'list'>('grid');
+    const prevSearchRef = useRef(filters.search || '');
+    const latestFilterStateRef = useRef({ activeTab, statusFilter });
+    latestFilterStateRef.current = { activeTab, statusFilter };
 
-    // Debounce Search
+    // Sync only when navigating externally to a different tab
     useEffect(() => {
+        if (filters.tab && filters.tab !== activeTab) {
+            const nextSearch = filters.search || '';
+            prevSearchRef.current = nextSearch;
+            setActiveTab(filters.tab);
+            setSearch(nextSearch);
+            setStatusFilter(filters.status || 'all');
+        }
+    }, [filters.tab]);
+
+    // Debounce Search (only runs when user actually changes search text)
+    useEffect(() => {
+        if (search === prevSearchRef.current) {
+            return;
+        }
+
         const timeoutId = setTimeout(() => {
-            if (search !== (filters.search || '')) {
-                router.get(route('user.forms.index'), {
-                    tab: activeTab,
-                    search: search,
-                    status: statusFilter
-                }, { preserveState: true, replace: true, preserveScroll: true });
+            prevSearchRef.current = search;
+            const { activeTab: tab, statusFilter: status } = latestFilterStateRef.current;
+            const query: Record<string, string> = { tab };
+            if (search.trim() !== '') {
+                query.search = search;
             }
+            if (status && status !== 'all') {
+                query.status = status;
+            }
+
+            router.get(route('user.forms.index'), query, {
+                preserveState: true,
+                replace: true,
+                preserveScroll: true,
+            });
         }, 300);
+
         return () => clearTimeout(timeoutId);
     }, [search]);
 
     // Handle Status Change
     const handleStatusChange = (val: string) => {
         setStatusFilter(val);
-        router.get(route('user.forms.index'), {
-            tab: activeTab,
-            search: search,
-            status: val
-        }, { preserveState: true, replace: true, preserveScroll: true });
-    }
+        const query: Record<string, string> = { tab: activeTab };
+        if (search.trim() !== '') {
+            query.search = search;
+        }
+        if (val && val !== 'all') {
+            query.status = val;
+        }
+
+        router.get(route('user.forms.index'), query, {
+            preserveState: true,
+            replace: true,
+            preserveScroll: true,
+        });
+    };
 
     const [isLoading, setIsLoading] = useState(false);
 
@@ -98,12 +133,12 @@ export default function FormsIndex({ auth, forms, mySubmissions, incomingApprova
             removeStart();
             removeFinish();
         };
-    }, []);;
+    }, []);
 
     // Handle Tab Change
     const handleTabChange = (val: string) => {
         setActiveTab(val);
-        // Let's reset search/status when switching tabs for clarity
+        prevSearchRef.current = '';
         setSearch('');
         setStatusFilter('all');
 
@@ -189,7 +224,7 @@ export default function FormsIndex({ auth, forms, mySubmissions, incomingApprova
                                         onChange={(e) => setSearch(e.target.value)}
                                     />
                                 </div>
-                                {activeTab !== 'forms' && (
+                                {(activeTab === 'my-submissions' || activeTab === 'history') && (
                                     <Select value={statusFilter} onValueChange={handleStatusChange}>
                                         <SelectTrigger className="w-[120px] sm:w-[140px] bg-white focus:ring-primary focus:border-primary">
                                             <div className="flex items-center gap-2">
@@ -199,8 +234,11 @@ export default function FormsIndex({ auth, forms, mySubmissions, incomingApprova
                                         </SelectTrigger>
                                         <SelectContent>
                                             <SelectItem value="all">All Status</SelectItem>
-                                            <SelectItem value="pending">Pending</SelectItem>
+                                            {activeTab === 'my-submissions' && (
+                                                <SelectItem value="pending">Pending</SelectItem>
+                                            )}
                                             <SelectItem value="approved">Approved</SelectItem>
+                                            <SelectItem value="returned">Returned</SelectItem>
                                             <SelectItem value="rejected">Rejected</SelectItem>
                                         </SelectContent>
                                     </Select>

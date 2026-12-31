@@ -15,37 +15,61 @@ class SubmissionService
     /**
      * Generate validation rules for dynamic form fields.
      */
-    public function getValidationRules(Form $form, ?Submission $submission = null): array
+    public function getValidationRules(Form $form, ?Submission $submission = null, ?Request $request = null): array
     {
         $rules = [];
+        $maxUploadSize = config('filesystems.max_upload_size', 10240);
+
         foreach ($form->fields as $field) {
             $settings = $field->settings ?? [];
             $rule = [];
 
-            // Base Rule
-            if ($field->required) {
-                // If update context and field is a file
+            if ($field->type === 'file') {
+                $hasNewFile = $request ? $request->hasFile('fields.'.$field->name) : true;
+                $hasValidExisting = false;
+
                 if ($submission) {
-                    $hasExisting = $submission->values()->where('form_field_id', $field->id)->exists();
-                    if (! $hasExisting) {
-                        $rule[] = 'required';
+                    $existingValue = $submission->values()->where('form_field_id', $field->id)->first();
+                    if ($existingValue && filled($existingValue->value)) {
+                        $hasValidExisting = ! str_contains($existingValue->value, '"status":"failed"');
+                    }
+                }
+
+                if ($submission && ! $hasNewFile) {
+                    // Preserve existing valid file without validating string metadata as an UploadedFile
+                    if ($field->required && ! $hasValidExisting) {
+                        $rule = [
+                            'required',
+                            'file',
+                            'max:'.$maxUploadSize,
+                            'mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,zip,rar',
+                        ];
                     } else {
-                        // nullable if existing value is present (for files)
-                        $rule[] = 'nullable';
+                        $rule = ['nullable'];
                     }
                 } else {
-                    $rule[] = 'required';
+                    $rule = [
+                        ($field->required && ! ($submission && $hasValidExisting)) ? 'required' : 'nullable',
+                        'file',
+                        'max:'.$maxUploadSize,
+                        'mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,zip,rar',
+                    ];
                 }
+
+                $rules['fields.'.$field->name] = $rule;
+
+                continue;
+            }
+
+            // Base Rule for non-file fields
+            if ($field->required) {
+                $rule[] = 'required';
             } else {
                 $rule[] = 'nullable';
             }
 
             // Type-specific rules
-            if ($field->type === 'file') {
-                $rule[] = 'file';
-                $rule[] = 'max:'.env('MAX_UPLOAD_SIZE', 10240);
-                $rule[] = 'mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,zip,rar';
-            } elseif ($field->type === 'url') {
+            if ($field->type === 'url') {
                 $rule[] = 'url';
             } elseif ($field->type === 'date') {
                 $rule[] = 'date';
@@ -183,7 +207,35 @@ class SubmissionService
             // 3. Reset Returned/Rejected Approvals
             $submission->approvals()->whereIn('status', ['returned', 'rejected'])->update(['status' => 'pending']);
 
-            // 4. Log Activity
+            // 4. Sync current_step for sequential approvals & notify active approvers
+            $approversToNotify = collect();
+            if ($form->approval_type === 'parallel') {
+                $approversToNotify = $submission->approvals()
+                    ->where('status', 'pending')
+                    ->with('user')
+                    ->get()
+                    ->pluck('user')
+                    ->filter();
+            } else {
+                $nextApproval = $submission->approvals()
+                    ->where('status', 'pending')
+                    ->with('user')
+                    ->orderBy('order')
+                    ->first();
+
+                if ($nextApproval) {
+                    $submission->update(['current_step' => $nextApproval->order]);
+                    if ($nextApproval->user) {
+                        $approversToNotify->push($nextApproval->user);
+                    }
+                }
+            }
+
+            if ($approversToNotify->isNotEmpty()) {
+                Notification::send($approversToNotify, new NewSubmissionCreated($submission));
+            }
+
+            // 5. Log Activity
             $this->logActivity('resubmitted', "Submission #{$submission->id} was resubmitted by user.", $submission);
 
             return $submission;
@@ -269,6 +321,17 @@ class SubmissionService
             }
 
             if ($shouldSave) {
+                if ($isUpdate && $isAsyncUpload) {
+                    $previousValue = $submission->values()->where('form_field_id', $field->id)->first();
+                    if ($previousValue && filled($previousValue->value)) {
+                        $prevData = json_decode($previousValue->value, true);
+                        $prevLocalPath = is_array($prevData) ? ($prevData['local_path'] ?? null) : null;
+                        if ($prevLocalPath && \Illuminate\Support\Facades\Storage::disk('local')->exists($prevLocalPath)) {
+                            \Illuminate\Support\Facades\Storage::disk('local')->delete($prevLocalPath);
+                        }
+                    }
+                }
+
                 // Update or Create
                 $submissionValue = $submission->values()->updateOrCreate(
                     ['form_field_id' => $field->id],

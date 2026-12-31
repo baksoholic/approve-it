@@ -25,6 +25,7 @@ interface QuestionRendererProps {
     readOnly?: boolean;
     submissionId?: number;
     valueId?: number;
+    canEdit?: boolean;
 }
 
 const typeLabels: Record<string, string> = {
@@ -49,7 +50,8 @@ export function QuestionRenderer({
     onChange,
     readOnly = false,
     submissionId,
-    valueId
+    valueId,
+    canEdit = false,
 }: QuestionRendererProps) {
 
         // To stay pure, let's keep it simple: WE USE `field.options` directly.
@@ -197,6 +199,7 @@ export function QuestionRenderer({
                         mode={readOnly ? 'read' : 'edit'}
                         submissionId={submissionId}
                         valueId={valueId}
+                        canEdit={canEdit}
                     />
                 )}
 

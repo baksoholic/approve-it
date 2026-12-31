@@ -15,6 +15,8 @@ return [
 
     'default' => env('FILESYSTEM_DISK', 'local'),
 
+    'max_upload_size' => (int) env('MAX_UPLOAD_SIZE', 10240),
+
     /*
     |--------------------------------------------------------------------------
     | Filesystem Disks

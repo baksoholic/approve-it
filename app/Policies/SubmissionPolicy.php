@@ -63,9 +63,18 @@ class SubmissionPolicy
      */
     public function approve(User $user, Submission $submission): bool
     {
-        return $submission->approvals()
+        if ($submission->status !== 'pending') {
+            return false;
+        }
+
+        $query = $submission->approvals()
             ->where('user_id', $user->id)
-            ->where('status', 'pending')
-            ->exists();
+            ->where('status', 'pending');
+
+        if ($submission->form?->approval_type === 'sequential') {
+            $query->where('order', $submission->current_step);
+        }
+
+        return $query->exists();
     }
 }

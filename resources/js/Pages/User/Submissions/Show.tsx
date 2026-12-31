@@ -18,18 +18,24 @@ import { Textarea } from '@/Components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/Components/ui/alert';
 import { RichTextEditor } from '@/Components/RichTextEditor';
 
-export default function Show({ auth, submission }: PageProps<{ submission: SubmissionDetail }>) {
+export default function Show({
+    auth,
+    submission,
+    canApprove,
+    canEdit,
+}: PageProps<{ submission: SubmissionDetail; canApprove?: boolean; canEdit?: boolean }>) {
     const [actionType, setActionType] = useState<'approved' | 'rejected' | 'returned' | null>(null);
     const { data, setData, patch, processing, reset, errors } = useForm({
         status: 'approved',
         note: '',
     });
 
-
-    // Check if current user is a pending approver
-    const myPendingApproval = submission.approvals.find(
-        app => app.user.id === auth.user.id && app.status === 'pending'
-    );
+    // Check if current user is an active pending approver
+    const myPendingApproval = canApprove
+        ? submission.approvals.find(
+              app => app.user.id === auth.user.id && app.status === 'pending'
+          )
+        : undefined;
 
     const openDialog = (type: 'approved' | 'rejected' | 'returned') => {
         setActionType(type);
@@ -132,6 +138,7 @@ export default function Show({ auth, submission }: PageProps<{ submission: Submi
                                                     readOnly={true}
                                                     submissionId={submission.id}
                                                     valueId={submissionValue?.id}
+                                                    canEdit={Boolean(canEdit)}
                                                 />
                                             </div>
                                         );

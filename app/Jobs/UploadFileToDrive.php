@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\SubmissionValue;
+use App\Services\GoogleDriveService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -118,15 +119,35 @@ class UploadFileToDrive implements ShouldQueue
             // This efficiently streams content without loading fully into RAM
             Storage::disk('google')->putFileAs('documents', new \Illuminate\Http\File($localFullPath), $sanitizedName);
 
+            $googlePath = 'documents/'.$sanitizedName;
+            $existingMeta = json_decode($submissionValue->value ?? '', true);
+            $displayOriginalName = is_array($existingMeta) && ! empty($existingMeta['original_name'])
+                ? $existingMeta['original_name']
+                : $this->originalName;
+
+            $driveInfo = app(GoogleDriveService::class)->resolveDriveInfo($googlePath);
+
             Log::info('UploadFileToDrive: Upload successful', [
                 'submission_value_id' => $submissionValue->id,
                 'original_name' => $this->originalName,
                 'sanitized_name' => $sanitizedName,
+                'google_file_id' => $driveInfo['google_file_id'] ?? null,
             ]);
 
-            // Update Submission Value with the final path (use sanitized name)
+            $storedPayload = [
+                'status' => 'uploaded',
+                'path' => $googlePath,
+                'original_name' => $displayOriginalName,
+            ];
+
+            if ($driveInfo) {
+                $storedPayload['google_file_id'] = $driveInfo['google_file_id'];
+                $storedPayload['google_url'] = $driveInfo['google_url'];
+            }
+
+            // Update Submission Value with structured metadata including direct Google Drive link
             $submissionValue->update([
-                'value' => 'documents/'.$sanitizedName,
+                'value' => json_encode($storedPayload),
             ]);
 
             // Cleanup local file

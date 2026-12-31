@@ -58,13 +58,22 @@ export default function Edit({ auth, form, submission, initialValues }: Props) {
             fields: { ...initialValues },
         };
 
-        // Ensure checkboxes are arrays if empty
+        // Ensure checkboxes are arrays and missing values default cleanly
         sortedFields.forEach(field => {
             if (field.name !== 'subject') {
-                if (field.type === 'checkbox' && !data.fields[field.name]) {
-                    data.fields[field.name] = [];
+                if (field.type === 'checkbox') {
+                    const currentVal = data.fields[field.name];
+                    if (!currentVal) {
+                        data.fields[field.name] = [];
+                    } else if (typeof currentVal === 'string') {
+                        try {
+                            const parsed = JSON.parse(currentVal);
+                            data.fields[field.name] = Array.isArray(parsed) ? parsed : [];
+                        } catch {
+                            data.fields[field.name] = [];
+                        }
+                    }
                 }
-                // If value is missing for other fields, default to empty string calls
                 if (data.fields[field.name] === undefined || data.fields[field.name] === null) {
                     data.fields[field.name] = '';
                 }
@@ -73,7 +82,7 @@ export default function Edit({ auth, form, submission, initialValues }: Props) {
         return data;
     };
 
-    const { data, setData, post, processing, errors, isDirty } = useForm(buildInitialData());
+    const { data, setData, post, processing, errors, isDirty, transform } = useForm(buildInitialData());
 
     // Navigation Protection
     const stateRef = useRef({ isDirty, processing });
@@ -144,20 +153,37 @@ export default function Edit({ auth, form, submission, initialValues }: Props) {
         }
     };
 
+    const isFailedFileValue = (val: unknown): boolean => {
+        if (!val || val instanceof File) return false;
+        if (typeof val === 'object') {
+            return (val as Record<string, unknown>).status === 'failed';
+        }
+        if (typeof val === 'string') {
+            try {
+                const parsed = JSON.parse(val);
+                return parsed && typeof parsed === 'object' && parsed.status === 'failed';
+            } catch {
+                return false;
+            }
+        }
+        return false;
+    };
+
     const validateCurrentField = () => {
         const value = getFieldValue(currentField.name);
 
         // Required check
         if (currentField.required) {
+            const isFailedFile = currentField.type === 'file' && isFailedFileValue(value);
             const isEmpty = !value ||
                 (Array.isArray(value) && value.length === 0) ||
                 (currentField.type === 'email' && value === '@') ||
-                // File check: Must be File OR existing string/object (not empty string/null)
-                (currentField.type === 'file' && !(value instanceof File) && !value) ||
+                // File check: Must be File OR valid existing file metadata (not failed)
+                (currentField.type === 'file' && !(value instanceof File) && (!value || isFailedFile)) ||
                 (currentField.type === 'datetime' && typeof value === 'string' && value.replace(/[- :]/g, '') === '');
 
             if (isEmpty) {
-                toast.error('This field is required');
+                toast.error(isFailedFile ? 'Previous file upload failed. Please upload a new file.' : 'This field is required');
                 return false;
             }
         }
@@ -259,12 +285,46 @@ export default function Edit({ auth, form, submission, initialValues }: Props) {
         }
     };
 
+    const submitUpdate = () => {
+        // Strip file fields that still hold legacy/existing metadata strings so only newly selected File objects are uploaded
+        transform((formData) => {
+            const filteredFields: Record<string, any> = { ...formData.fields };
+            sortedFields.forEach((field) => {
+                if (field.type === 'file' && !(filteredFields[field.name] instanceof File)) {
+                    delete filteredFields[field.name];
+                }
+            });
+
+            return {
+                ...formData,
+                fields: filteredFields,
+            };
+        });
+
+        post(route('submissions.update', submission.id), {
+            forceFormData: true,
+            onError: (serverErrors) => {
+                const firstErrorIndex = sortedFields.findIndex((field) => {
+                    const key = field.name === 'subject' ? 'subject' : `fields.${field.name}`;
+                    return Boolean(serverErrors[key]);
+                });
+
+                if (firstErrorIndex !== -1) {
+                    setCurrentStep(firstErrorIndex);
+                }
+
+                const firstMessage = Object.values(serverErrors)[0];
+                toast.error(typeof firstMessage === 'string' ? firstMessage : 'Failed to update submission. Please check your inputs.');
+            },
+        });
+    };
+
     const handleKeyDown = (e: React.KeyboardEvent) => {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             if (isLastStep) {
                 if (!validateCurrentField()) return;
-                post(route('submissions.update', submission.id), { forceFormData: true });
+                submitUpdate();
             } else {
                 handleNext();
             }
@@ -275,9 +335,7 @@ export default function Edit({ auth, form, submission, initialValues }: Props) {
         e.preventDefault();
         if (isTransitioning) return;
         if (!validateCurrentField()) return;
-        post(route('submissions.update', submission.id), {
-            forceFormData: true,
-        });
+        submitUpdate();
     };
 
     const isLastStep = currentStep === totalSteps - 1;

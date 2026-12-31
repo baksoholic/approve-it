@@ -7,6 +7,7 @@ use App\Models\Submission;
 use App\Models\SubmissionApproval;
 use App\Notifications\NewSubmissionCreated;
 use App\Notifications\SubmissionStatusUpdated;
+use App\Services\GoogleDriveService;
 use App\Services\SubmissionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,9 +20,12 @@ class SubmissionController extends Controller
 {
     protected $submissionService;
 
-    public function __construct(SubmissionService $submissionService)
+    protected $googleDriveService;
+
+    public function __construct(SubmissionService $submissionService, GoogleDriveService $googleDriveService)
     {
         $this->submissionService = $submissionService;
+        $this->googleDriveService = $googleDriveService;
     }
 
     /**
@@ -29,21 +33,51 @@ class SubmissionController extends Controller
      */
     public function index(Request $request)
     {
+        $rawSearch = trim((string) $request->input('search', ''));
+        $escapedSearch = $rawSearch !== ''
+            ? str_replace(['%', '_'], ['\\%', '\\_'], $rawSearch)
+            : '';
+        $status = $request->input('status');
+        $activeStatus = ($status && $status !== 'all') ? $status : null;
+
         // 1. Available Forms (Active only)
-        // With 'active' scope if added, or just verify 'is_active'
-        // Assuming Form model has 'is_active' boolean.
-        $forms = Form::where('is_active', true)->get();
+        $forms = Form::where('is_active', true)
+            ->when($escapedSearch !== '', function ($query) use ($escapedSearch) {
+                $query->where(function ($q) use ($escapedSearch) {
+                    $q->where('name', 'like', "%{$escapedSearch}%")
+                        ->orWhere('description', 'like', "%{$escapedSearch}%");
+                });
+            })
+            ->get();
+
+        // Reusable submission search constraint (subject, form name, submitter, field/file values, ID)
+        $applySubmissionSearch = function ($query, bool $includeUser = false) use ($escapedSearch, $rawSearch) {
+            $query->where(function ($q) use ($escapedSearch, $rawSearch, $includeUser) {
+                $q->where('subject', 'like', "%{$escapedSearch}%")
+                    ->orWhereHas('form', fn ($f) => $f->where('name', 'like', "%{$escapedSearch}%"))
+                    ->orWhereHas('values', fn ($v) => $v->where('value', 'like', "%{$escapedSearch}%"));
+
+                if ($includeUser) {
+                    $q->orWhereHas('user', function ($u) use ($escapedSearch) {
+                        $u->where('name', 'like', "%{$escapedSearch}%")
+                            ->orWhere('email', 'like', "%{$escapedSearch}%");
+                    });
+                }
+
+                if (ctype_digit($rawSearch)) {
+                    $q->orWhere('id', (int) $rawSearch);
+                }
+            });
+        };
 
         // 2. My Submissions
         $user = auth()->user();
         $mySubmissions = Submission::with(['form', 'approvals.user'])
             ->where('user_id', $user->id)
-            ->when($request->search, function ($query, $search) {
-                // Escape LIKE wildcards to prevent unintended pattern matching
-                $escapedSearch = str_replace(['%', '_'], ['\\%', '\\_'], $search);
-                $query->where('subject', 'like', "%{$escapedSearch}%");
+            ->when($escapedSearch !== '', function ($query) use ($applySubmissionSearch) {
+                $applySubmissionSearch($query, false);
             })
-            ->when($request->status, function ($query, $status) {
+            ->when($activeStatus, function ($query, $status) {
                 $query->where('status', $status);
             })
             ->latest()
@@ -55,7 +89,7 @@ class SubmissionController extends Controller
         // For PARALLEL: show all pending approvals (all approvers can act simultaneously)
         $incomingApprovals = SubmissionApproval::where('user_id', $user->id)
             ->where('status', 'pending')
-            ->whereHas('submission', function ($q) {
+            ->whereHas('submission', function ($q) use ($escapedSearch, $applySubmissionSearch) {
                 $q->where('status', 'pending') // Only if submission is pending
                     ->where(function ($q2) {
                         // SEQUENTIAL: current_step must match order
@@ -66,6 +100,10 @@ class SubmissionController extends Controller
                         // PARALLEL: all pending approvals are actionable
                             ->orWhereHas('form', fn ($f) => $f->where('approval_type', 'parallel'));
                     });
+
+                if ($escapedSearch !== '') {
+                    $applySubmissionSearch($q, true);
+                }
             })
             ->with(['submission.form', 'submission.user'])
             ->latest()
@@ -75,6 +113,14 @@ class SubmissionController extends Controller
         // 4. Approval History (For current user)
         $approvalHistory = SubmissionApproval::where('user_id', $user->id)
             ->whereIn('status', ['approved', 'rejected', 'returned']) // Processed states
+            ->when($activeStatus, function ($query, $status) {
+                $query->where('status', $status);
+            })
+            ->when($escapedSearch !== '', function ($query) use ($applySubmissionSearch) {
+                $query->whereHas('submission', function ($q) use ($applySubmissionSearch) {
+                    $applySubmissionSearch($q, true);
+                });
+            })
             ->with(['submission.form', 'submission.user'])
             ->latest('updated_at') // Sort by when decision was made
             ->paginate(10, ['*'], 'history_page')
@@ -85,7 +131,11 @@ class SubmissionController extends Controller
             'mySubmissions' => Inertia::defer(fn () => $mySubmissions),
             'incomingApprovals' => Inertia::defer(fn () => $incomingApprovals),
             'approvalHistory' => Inertia::defer(fn () => $approvalHistory),
-            'filters' => $request->only(['search', 'status', 'tab']),
+            'filters' => [
+                'search' => $rawSearch,
+                'status' => $activeStatus ?? 'all',
+                'tab' => $request->input('tab'),
+            ],
         ]);
     }
 
@@ -126,7 +176,7 @@ class SubmissionController extends Controller
     public function store(Request $request, Form $form)
     {
         // 1. Validation via Service
-        $rules = $this->submissionService->getValidationRules($form);
+        $rules = $this->submissionService->getValidationRules($form, null, $request);
         $request->validate($rules);
 
         // 2. Create Submission via Service
@@ -147,12 +197,21 @@ class SubmissionController extends Controller
 
         $user = auth()->user();
 
+        if ($submission->status !== 'pending') {
+            abort(403, 'Submission is no longer pending approval.');
+        }
+
         // Check if user is the CURRENT approver
-        $approval = $submission->approvals()
+        $approvalQuery = $submission->approvals()
             ->where('user_id', $user->id)
             ->where('status', 'pending')
-            ->orderBy('order')
-            ->first();
+            ->orderBy('order');
+
+        if ($submission->form?->approval_type === 'sequential') {
+            $approvalQuery->where('order', $submission->current_step);
+        }
+
+        $approval = $approvalQuery->first();
 
         if (! $approval) {
             abort(403, 'You are not authorized to approve this submission at this stage.');
@@ -267,23 +326,20 @@ class SubmissionController extends Controller
             abort(404);
         }
 
-        // $value->value contains the path or JSON info.
-        // For 'file' type, we stored JSON with 'status' => 'uploaded' and 'path' or similar?
-        // Wait, in store() we did:
-        // $value = json_encode(['status' => 'uploading'...])
-        // Updated by Job to: 'documents/filename.ext' (raw string? or JSON?)
-        // Job: $submissionValue->update(['value' => $googlePath]);
-        // So final value is just the path string.
+        $fileInfo = $this->googleDriveService->parseStoredFileValue($value->value);
 
-        if (str_contains($value->value, '"status":"uploading"')) {
+        if ($fileInfo['status'] === 'uploading') {
             return response()->json(['message' => 'File is currently being processed. Please try again in a few moments.'], 202);
         }
 
-        if (str_contains($value->value, '"status":"failed"')) {
+        if ($fileInfo['status'] === 'failed') {
             return response()->json(['message' => 'File upload failed. Please edit the submission and re-upload the file.'], 422);
         }
 
-        $path = $value->value;
+        $path = $fileInfo['path'];
+        if (! $path) {
+            abort(404, 'File not found on server.');
+        }
 
         /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
         $disk = \Illuminate\Support\Facades\Storage::disk('google');
@@ -293,7 +349,7 @@ class SubmissionController extends Controller
             abort(404, 'File not found on server.');
         }
 
-        $filename = basename($path);
+        $filename = $fileInfo['original_name'] ?: basename($path);
 
         // Check request specifically for 'inline' view
         if (request()->has('inline')) {
@@ -307,7 +363,7 @@ class SubmissionController extends Controller
     }
 
     /**
-     * View a file within the app layout.
+     * Redirect directly to the file on Google Drive in a new tab.
      */
     public function viewFile(Submission $submission, \App\Models\SubmissionValue $value, $filename = null)
     {
@@ -319,94 +375,49 @@ class SubmissionController extends Controller
             abort(404);
         }
 
-        $path = $value->value;
+        $fileInfo = $this->googleDriveService->parseStoredFileValue($value->value);
 
-        if (! \Illuminate\Support\Facades\Storage::disk('google')->exists($path)) {
+        if ($fileInfo['status'] === 'uploading') {
+            return response()->json(['message' => 'File is currently being processed. Please try again in a few moments.'], 202);
+        }
+
+        if ($fileInfo['status'] === 'failed') {
+            return response()->json(['message' => 'File upload failed. Please edit the submission and re-upload the file.'], 422);
+        }
+
+        // Fast path: direct Google Drive URL is already cached in DB
+        if (! empty($fileInfo['google_url'])) {
+            return redirect()->away($fileInfo['google_url']);
+        }
+
+        $path = $fileInfo['path'];
+        if (! $path) {
             abort(404, 'File not found on Google Drive.');
         }
 
-        // Try to get Google Drive Metadata (ID or WebViewLink)
-        // With masbug/flysystem-google-drive-ext, getMetadata might return 'extra_metadata' with ID
-        $disk = \Illuminate\Support\Facades\Storage::disk('google');
-        // $metadata = $disk->getMetadata($path); // Generic Flysystem
-
-        // Alternatively, use the adapter if needed, but standard metadata might hold it.
-        // For simplicity, let's assume we can get the ID from metadata or the path if it WAS the ID (but here path is 'documents/filename').
-
-        // We will try to fetch the file's ID or WebViewLink.
-        $googleViewLink = null;
-        try {
-            // This specific adapter often exposes methods or metadata
-            // For now, let's just pass a flag or try to get metadata
-            // If we can't reliably get the link without deeper inspection, we might fail.
-            // However, 'masbug' adapter usually supports `getUrl` which returns a viewable URL if public,
-            // OR we can get the 'id' from metadata.
-
-            // Let's try to get resources.
-            // $adapter = $disk->getAdapter();
-            // If it's the standard one, it uses the service.
-
-            // A safe way is to check metadata
-            // $meta = $disk->getMetadata($path);
-            // $fileId = $meta['path'] ?? $path; // In some configs path IS id.
-
-            // If we can't easily get the ID, we might need to skip this.
-            // But let's assume valid metadata retrieval:
-            /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
-            $disk = \Illuminate\Support\Facades\Storage::disk('google');
-
-            // Strategy: Get the public/download URL and extract the ID from it.
-            // This is safer than using internal metadata methods and faster than listContents.
-            // Standard Drive URL: https://drive.google.com/uc?id=XYZ&export=download
-            // OR https://drive.google.com/file/d/XYZ/view
-
-            $url = $disk->url($path);
-            $fileId = null;
-
-            // 1. Try to extract ID from Query Param (id=XYZ)
-            parse_str(parse_url($url, PHP_URL_QUERY) ?? '', $queryParams);
-            if (isset($queryParams['id'])) {
-                $fileId = $queryParams['id'];
-            }
-
-            // 2. If not found, try regex for /d/XYZ/ pattern
-            if (! $fileId && preg_match('/\/d\/([a-zA-Z0-9_-]+)/', $url, $matches)) {
-                $fileId = $matches[1];
-            }
-
-            if ($fileId) {
-                $ext = strtolower(pathinfo($filename ?? $path, PATHINFO_EXTENSION));
-
-                // Construct URL based on Extension
-                if (in_array($ext, ['xls', 'xlsx', 'csv'])) {
-                    $googleViewLink = "https://docs.google.com/spreadsheets/d/{$fileId}/edit";
-                } elseif (in_array($ext, ['ppt', 'pptx'])) {
-                    $googleViewLink = "https://docs.google.com/presentation/d/{$fileId}/edit";
-                } elseif (in_array($ext, ['doc', 'docx'])) {
-                    $googleViewLink = "https://docs.google.com/document/d/{$fileId}/edit";
-                }
-            }
-        } catch (\Exception $e) {
-            // content not found or error
-            Log::error('SubmissionController: Error fetching Google Drive metadata/ID.', [
-                'submission_id' => $submission->id,
-                'path' => $path,
-                'error' => $e->getMessage(),
+        // Legacy fallback: resolve Google Drive file ID once and persist it for future clicks
+        $driveInfo = $this->googleDriveService->resolveDriveInfo($path);
+        if ($driveInfo) {
+            $value->update([
+                'value' => json_encode([
+                    'status' => 'uploaded',
+                    'path' => $path,
+                    'original_name' => $fileInfo['original_name'] ?: ($filename ?? basename($path)),
+                    'google_file_id' => $driveInfo['google_file_id'],
+                    'google_url' => $driveInfo['google_url'],
+                ]),
             ]);
+
+            return redirect()->away($driveInfo['google_url']);
         }
 
-        $fileName = $filename ?? basename($path);
-        $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
-        $isImage = in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg']);
-        $isPdf = $extension === 'pdf';
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
+        $disk = \Illuminate\Support\Facades\Storage::disk('google');
+        if (! $disk->exists($path)) {
+            abort(404, 'File not found on Google Drive.');
+        }
 
-        return Inertia::render('User/Submissions/FileViewer', [
-            'submission' => $submission->load('form'),
-            'fileUrl' => route('submissions.download', [$submission->id, $value->id]).'?inline=1',
-            'fileName' => $fileName,
-            'fileType' => $isImage ? 'image' : ($isPdf ? 'pdf' : 'other'),
-            'googleViewLink' => $googleViewLink,
-        ]);
+        return $disk->download($path, $fileInfo['original_name'] ?: ($filename ?? basename($path)));
     }
 
     /**
@@ -438,11 +449,16 @@ class SubmissionController extends Controller
         $submission->load('values.field');
         $values = [];
         foreach ($submission->values as $value) {
-            $values[$value->field->name] = $value->value;
-            // Decode JSON if needed (for files/checkboxes)
-            // But FormRenderer usually expects raw value or specific format.
-            // For file, we stored JSON {status: ..., original_name: ...}
-            // Frontend might need to handle this.
+            if (! $value->field) {
+                continue;
+            }
+
+            if ($value->field->type === 'checkbox' && is_string($value->value)) {
+                $decoded = json_decode($value->value, true);
+                $values[$value->field->name] = is_array($decoded) ? $decoded : [];
+            } else {
+                $values[$value->field->name] = $value->value;
+            }
         }
 
         return Inertia::render('User/Submissions/Edit', [
@@ -460,7 +476,7 @@ class SubmissionController extends Controller
         $form = $submission->form;
 
         // 1. Validation via Service
-        $rules = $this->submissionService->getValidationRules($form, $submission);
+        $rules = $this->submissionService->getValidationRules($form, $submission, $request);
         $request->validate($rules);
 
         // 2. Update Submission via Service
