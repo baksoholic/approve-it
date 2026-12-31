@@ -66,6 +66,9 @@ Route::middleware('auth')->group(function () {
 
     // Superadmin Only Routes
     Route::middleware(['role:superadmin'])->prefix('admin')->name('admin.')->group(function () {
+        Route::post('submissions/{submission}/force-complete', [\App\Http\Controllers\SubmissionController::class, 'forceComplete'])->name('submissions.force-complete');
+        Route::post('submissions/bulk-force-complete', [\App\Http\Controllers\SubmissionController::class, 'bulkForceComplete'])->name('submissions.bulk-force-complete');
+
         Route::resource('users', \App\Http\Controllers\UserController::class);
 
         // Forms Management (Write access)

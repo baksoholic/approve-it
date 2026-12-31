@@ -665,7 +665,7 @@ export default function Dashboard({
                                                                 </Badge>
                                                             )}
                                                         </div>
-                                                        <p className="text-xs text-muted-foreground">Proses dokumen yang sudah disetujui pejabat</p>
+                                                        <p className="text-xs text-muted-foreground">Proses dokumen yang sudah disetujui approver</p>
                                                     </div>
                                                 </div>
                                                 <ChevronRight className="h-4 w-4 text-emerald-700 group-hover:translate-x-0.5 transition-transform shrink-0" />
@@ -899,7 +899,7 @@ export default function Dashboard({
                                         </div>
                                         <CardDescription className="mt-1">
                                             {isGlobalViewer
-                                                ? "Antrean persetujuan aktif yang paling lama menunggu keputusan pejabat."
+                                                ? "Antrean persetujuan aktif yang paling lama menunggu keputusan approver."
                                                 : "Pengajuan atau persetujuan Anda yang paling lama menunggu proses."}
                                         </CardDescription>
                                     </div>
@@ -981,13 +981,13 @@ export default function Dashboard({
                             </CardContent>
                         </Card>
 
-                        {/* 2. Rata-rata Waktu Approval per Pejabat */}
+                        {/* 2. Rata-rata Waktu Respon per Approver */}
                         <Card>
                             <CardHeader className="pb-3">
                                 <div className="flex items-center gap-2">
                                     <Timer className="h-5 w-5 text-primary" />
                                     <CardTitle className="text-base sm:text-lg">
-                                        {isGlobalViewer ? "Rata-rata Waktu Approval per Pejabat" : "Rata-rata Waktu Approval Anda"}
+                                        {isGlobalViewer ? "Rata-rata Waktu Respon per Approver" : "Rata-rata Waktu Respon Anda"}
                                     </CardTitle>
                                 </div>
                                 <CardDescription>
@@ -1010,7 +1010,7 @@ export default function Dashboard({
                                             <table className="w-full text-sm">
                                                 <thead>
                                                     <tr className="border-b bg-slate-50/70 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                                                        <th className="px-4 py-3">Pejabat</th>
+                                                        <th className="px-4 py-3">Approver</th>
                                                         <th className="px-3 py-3 text-center">Diproses</th>
                                                         <th className="px-3 py-3 text-center">Pending</th>
                                                         <th className="px-4 py-3 text-right">Rata-rata</th>

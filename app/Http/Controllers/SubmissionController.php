@@ -342,6 +342,75 @@ class SubmissionController extends Controller
     }
 
     /**
+     * Force-complete remaining pending approvals as approved (Superadmin only).
+     */
+    public function forceComplete(Request $request, Submission $submission)
+    {
+        /** @var \App\Models\User $user */
+        $user = auth()->user();
+        if ($user->role?->key !== 'superadmin') {
+            abort(403, 'Only Superadmin can finalize pending approvals.');
+        }
+
+        $validated = $request->validate([
+            'reason' => 'required|string|min:3|max:1000',
+            'skip_processor' => 'nullable|boolean',
+        ], [
+            'reason.required' => 'Alasan penyelesaian wajib diisi.',
+        ]);
+
+        if ($submission->status !== 'pending') {
+            return back()->with('error', 'Hanya pengajuan berstatus pending yang dapat diselesaikan.');
+        }
+
+        $done = $this->submissionService->forceCompleteApproval(
+            $submission,
+            $user,
+            $validated['reason'],
+            (bool) ($validated['skip_processor'] ?? false)
+        );
+
+        return back()->with(
+            $done ? 'success' : 'error',
+            $done ? 'Approval pengajuan telah ditandai selesai.' : 'Pengajuan gagal diselesaikan.'
+        );
+    }
+
+    /**
+     * Bulk force-complete multiple pending submissions (Superadmin only).
+     */
+    public function bulkForceComplete(Request $request)
+    {
+        /** @var \App\Models\User $user */
+        $user = auth()->user();
+        if ($user->role?->key !== 'superadmin') {
+            abort(403, 'Only Superadmin can finalize pending approvals.');
+        }
+
+        $validated = $request->validate([
+            'submission_ids' => 'required|array|min:1',
+            'submission_ids.*' => 'integer|exists:submissions,id',
+            'reason' => 'required|string|min:3|max:1000',
+            'skip_processor' => 'nullable|boolean',
+        ], [
+            'reason.required' => 'Alasan penyelesaian wajib diisi.',
+        ]);
+
+        $count = $this->submissionService->bulkForceCompleteApprovals(
+            $validated['submission_ids'],
+            $user,
+            $validated['reason'],
+            (bool) ($validated['skip_processor'] ?? false)
+        );
+
+        if ($count === 0) {
+            return back()->with('warning', 'Tidak ada pengajuan berstatus pending yang perlu diselesaikan.');
+        }
+
+        return back()->with('success', "{$count} pengajuan berhasil ditandai selesai.");
+    }
+
+    /**
      * Display the specified submission.
      */
     public function show(Submission $submission)
@@ -384,6 +453,7 @@ class SubmissionController extends Controller
             'canApprove' => Gate::allows('approve', $submission),
             'canEdit' => Gate::allows('update', $submission),
             'canProcess' => Gate::allows('process', $submission),
+            'canForceComplete' => $currentUser->role?->key === 'superadmin' && $submission->status === 'pending',
         ]);
     }
 

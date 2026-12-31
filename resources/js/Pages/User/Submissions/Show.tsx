@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Badge } from '@/Components/ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/Components/ui/avatar';
 import { SubmissionStatusBadge } from '@/Components/SubmissionStatusBadge';
-import { CheckCircle2, XCircle, Clock, Activity, ArrowLeft, Check, X, AlertCircle, Archive, Undo, RotateCcw, ClipboardCheck, Send, Flag } from 'lucide-react';
+import { CheckCircle2, XCircle, Clock, Activity, ArrowLeft, Check, X, AlertCircle, Archive, Undo, RotateCcw, ClipboardCheck, Send, Flag, ShieldCheck } from 'lucide-react';
 import { format, isValid } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { SubmissionDetail, Approval } from '@/types/forms';
@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/Components/ui/label';
 import { Textarea } from '@/Components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/Components/ui/alert';
+import { Checkbox } from '@/Components/ui/checkbox';
 import { RichTextEditor } from '@/Components/RichTextEditor';
 import { toast } from 'sonner';
 
@@ -25,7 +26,14 @@ export default function Show({
     canApprove,
     canEdit,
     canProcess,
-}: PageProps<{ submission: SubmissionDetail; canApprove?: boolean; canEdit?: boolean; canProcess?: boolean }>) {
+    canForceComplete,
+}: PageProps<{
+    submission: SubmissionDetail;
+    canApprove?: boolean;
+    canEdit?: boolean;
+    canProcess?: boolean;
+    canForceComplete?: boolean;
+}>) {
     const [actionType, setActionType] = useState<'approved' | 'rejected' | 'returned' | null>(null);
     const { data, setData, patch, processing, reset } = useForm({
         status: 'approved',
@@ -41,6 +49,12 @@ export default function Show({
     const processForm = useForm({
         action: 'complete' as 'complete' | 'return',
         note: '',
+    });
+
+    const [showForceCompleteDialog, setShowForceCompleteDialog] = useState(false);
+    const forceCompleteForm = useForm({
+        reason: '',
+        skip_processor: false,
     });
 
     const revertLogs = submission.logs.filter((log) => log.action === 'reverted');
@@ -223,6 +237,40 @@ export default function Show({
             },
             onError: (errs) => {
                 toast.error(errs.note || 'Gagal memproses dokumen.');
+            },
+        });
+    };
+
+    const openForceCompleteDialog = () => {
+        forceCompleteForm.setData({
+            reason: '',
+            skip_processor: false,
+        });
+        forceCompleteForm.clearErrors();
+        setShowForceCompleteDialog(true);
+    };
+
+    const closeForceCompleteDialog = () => {
+        setShowForceCompleteDialog(false);
+        forceCompleteForm.reset();
+        forceCompleteForm.clearErrors();
+    };
+
+    const submitForceComplete = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (forceCompleteForm.data.reason.trim().length < 3) {
+            toast.error('Alasan penyelesaian wajib diisi (minimal 3 karakter).');
+            return;
+        }
+
+        forceCompleteForm.post(route('admin.submissions.force-complete', submission.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                toast.success('Approval pengajuan telah ditandai selesai.');
+                closeForceCompleteDialog();
+            },
+            onError: (errs) => {
+                toast.error(errs.reason || 'Gagal menyelesaikan approval.');
             },
         });
     };
@@ -451,6 +499,32 @@ export default function Show({
                                             )}
                                         </Button>
                                     </div>
+                                </CardContent>
+                            </Card>
+                        )}
+
+                        {/* 0.5 Superadmin Override: Complete Stuck Pending Approvals */}
+                        {canForceComplete && (
+                            <Card className="border-primary/30 bg-primary/5 shadow-sm">
+                                <CardHeader className="p-4 sm:p-6 pb-2 sm:pb-3">
+                                    <div className="flex items-center gap-2">
+                                        <ShieldCheck className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
+                                        <CardTitle className="text-base sm:text-lg text-primary">Superadmin Override</CardTitle>
+                                    </div>
+                                </CardHeader>
+                                <CardContent className="p-4 sm:p-6 pt-0 sm:pt-0 space-y-3">
+                                    <p className="text-xs sm:text-sm text-slate-600">
+                                        Jika approver sudah diganti atau tidak aktif sehingga tahap persetujuan tertahan, Anda dapat menandai approval ini sebagai <strong>selesai (Approved)</strong>.
+                                    </p>
+                                    <Button
+                                        type="button"
+                                        onClick={openForceCompleteDialog}
+                                        size="sm"
+                                        className="w-full bg-primary hover:bg-primary/90 text-white"
+                                    >
+                                        <CheckCircle2 className="mr-2 h-4 w-4" />
+                                        Tandai Approval Selesai
+                                    </Button>
                                 </CardContent>
                             </Card>
                         )}
@@ -765,12 +839,12 @@ export default function Show({
                                                 </div>
                                                 <Badge variant="outline" className={cn(
                                                     "w-fit text-[10px] px-1.5 py-0 h-4 mt-0.5 sm:mt-1 capitalize font-normal border-transparent",
-                                                    log.action === 'approved' && "bg-success/15 text-success-text",
+                                                    (log.action === 'approved' || log.action === 'force_approved') && "bg-success/15 text-success-text",
                                                     log.action === 'rejected' && "bg-destructive/15 text-destructive-text",
                                                     log.action === 'reverted' && "bg-amber-100 text-amber-800",
                                                     log.action === 'created' && "bg-blue-50 text-blue-600"
                                                 )}>
-                                                    {log.action}
+                                                    {log.action === 'force_approved' ? 'Force Approved' : log.action}
                                                 </Badge>
                                             </div>
                                         </div>
@@ -876,6 +950,71 @@ export default function Show({
                                 }
                             >
                                 {processActionType === 'complete' ? 'Konfirmasi Selesai' : 'Kembalikan Dokumen'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Superadmin Force Complete Approval Dialog */}
+            <Dialog open={showForceCompleteDialog} onOpenChange={(open) => !open && closeForceCompleteDialog()}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Tandai Approval Selesai (Superadmin)</DialogTitle>
+                        <DialogDescription>
+                            Seluruh tahap approval yang masih <strong>Pending</strong> pada pengajuan #{submission.id} akan ditandai{' '}
+                            <strong>Approved</strong> dan tercatat di Audit Trail.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={submitForceComplete} className="space-y-4 py-2">
+                        <div className="space-y-2">
+                            <Label htmlFor="force-complete-reason">Alasan / Keterangan (Wajib)</Label>
+                            <Textarea
+                                id="force-complete-reason"
+                                value={forceCompleteForm.data.reason}
+                                onChange={(e) => forceCompleteForm.setData('reason', e.target.value)}
+                                placeholder="Contoh: Approver lama sudah diganti, diselesaikan oleh Superadmin..."
+                                className="min-h-[100px]"
+                                required
+                            />
+                            {forceCompleteForm.errors.reason && (
+                                <p className="text-xs text-destructive">{forceCompleteForm.errors.reason}</p>
+                            )}
+                        </div>
+
+                        {submission.form.processor && (
+                            <div className="flex items-start space-x-2.5 rounded-lg border bg-slate-50 p-3">
+                                <Checkbox
+                                    id="skip-processor-show"
+                                    checked={forceCompleteForm.data.skip_processor}
+                                    onCheckedChange={(checked) => forceCompleteForm.setData('skip_processor', checked === true)}
+                                />
+                                <div className="grid gap-1 leading-none">
+                                    <label
+                                        htmlFor="skip-processor-show"
+                                        className="text-xs sm:text-sm font-medium text-slate-800 cursor-pointer"
+                                    >
+                                        Lewati antrean Admin Proses ({submission.form.processor.name})
+                                    </label>
+                                    <p className="text-[11px] text-muted-foreground">
+                                        Centang jika dokumen lama ini juga tidak perlu masuk antrean Processing Queue.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={closeForceCompleteDialog}>
+                                Batal
+                            </Button>
+                            <Button
+                                type="submit"
+                                disabled={forceCompleteForm.processing}
+                                className="bg-primary hover:bg-primary/90 text-white"
+                            >
+                                <ShieldCheck className="h-4 w-4 mr-1.5" />
+                                Konfirmasi Selesai
                             </Button>
                         </DialogFooter>
                     </form>

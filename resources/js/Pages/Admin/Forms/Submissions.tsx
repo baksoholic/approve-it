@@ -1,26 +1,104 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import { PageProps, PaginatedData } from '@/types';
 import { Form, Submission } from '@/types/forms';
 import { Badge } from '@/Components/ui/badge';
 import Pagination from '@/Components/Pagination';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Components/ui/card';
-import { CheckCircle2, Clock, XCircle, ArrowLeft, Eye, Mail, Search } from 'lucide-react';
+import { CheckCircle2, Clock, XCircle, ArrowLeft, Eye, Mail, Search, ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
+import { Label } from '@/Components/ui/label';
+import { Textarea } from '@/Components/ui/textarea';
+import { Checkbox } from '@/Components/ui/checkbox';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/Components/ui/dialog';
 import { EmptyState } from '@/Components/ui/empty-state';
 import React from 'react';
 import ApprovalChainItem from '@/Components/ApprovalChainItem';
 import { FileLinksMenu } from '@/Components/FileLinksMenu';
+import { toast } from 'sonner';
 
 export default function Submissions({ auth, form, submissions, filters }: PageProps<{
     form: Form,
     submissions: PaginatedData<Submission>,
     filters: { search?: string }
 }>) {
+    const isSuperAdmin = auth.user.role?.key === 'superadmin';
     const [search, setSearch] = React.useState(filters.search || '');
-    const router = import('@inertiajs/react').then(m => m.router);
+    const [selectedIds, setSelectedIds] = React.useState<number[]>([]);
+    const [dialogTargetIds, setDialogTargetIds] = React.useState<number[] | null>(null);
+
+    const forceForm = useForm({
+        submission_ids: [] as number[],
+        reason: '',
+        skip_processor: false,
+    });
+
+    const pendingVisibleIds = React.useMemo(
+        () => submissions.data.filter((s) => s.status === 'pending').map((s) => s.id),
+        [submissions.data]
+    );
+
+    const allPendingSelected =
+        pendingVisibleIds.length > 0 && pendingVisibleIds.every((id) => selectedIds.includes(id));
+
+    const toggleSelectAllPending = (checked: boolean) => {
+        if (checked) {
+            setSelectedIds(pendingVisibleIds);
+        } else {
+            setSelectedIds([]);
+        }
+    };
+
+    const toggleSelectOne = (id: number, checked: boolean) => {
+        setSelectedIds((prev) => (checked ? [...prev, id] : prev.filter((item) => item !== id)));
+    };
+
+    const openForceCompleteDialog = (ids: number[]) => {
+        setDialogTargetIds(ids);
+        forceForm.setData({
+            submission_ids: ids,
+            reason: '',
+            skip_processor: false,
+        });
+        forceForm.clearErrors();
+    };
+
+    const closeForceCompleteDialog = () => {
+        setDialogTargetIds(null);
+        forceForm.reset();
+        forceForm.clearErrors();
+    };
+
+    const submitForceComplete = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!dialogTargetIds || dialogTargetIds.length === 0) return;
+
+        if (forceForm.data.reason.trim().length < 3) {
+            toast.error('Alasan penyelesaian wajib diisi (minimal 3 karakter).');
+            return;
+        }
+
+        forceForm.post(route('admin.submissions.bulk-force-complete'), {
+            preserveScroll: true,
+            onSuccess: () => {
+                toast.success('Approval pengajuan terpilih berhasil ditandai selesai.');
+                setSelectedIds((prev) => prev.filter((id) => !dialogTargetIds.includes(id)));
+                closeForceCompleteDialog();
+            },
+            onError: (errs) => {
+                toast.error(errs.reason || 'Gagal menyelesaikan approval.');
+            },
+        });
+    };
 
     // Debounce search
     React.useEffect(() => {
@@ -63,8 +141,8 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                             Viewing all entries submitted for <strong>{form.name}</strong>.
                         </CardDescription>
                     </CardHeader>
-                    <div className="p-6 pt-0">
-                        <div className="relative max-w-sm">
+                    <div className="p-6 pt-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="relative max-w-sm w-full">
                             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                             <Input
                                 type="text"
@@ -74,56 +152,80 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                                 onChange={(e) => setSearch(e.target.value)}
                             />
                         </div>
+                        {isSuperAdmin && selectedIds.length > 0 && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => openForceCompleteDialog(selectedIds)}
+                                className="bg-primary hover:bg-primary/90 text-white shrink-0"
+                            >
+                                <ShieldCheck className="mr-1.5 h-4 w-4" />
+                                Tandai Selesai ({selectedIds.length})
+                            </Button>
+                        )}
                     </div>
                     <CardContent className="p-0">
                         {/* Mobile Card Layout */}
                         <div className="sm:hidden divide-y divide-slate-100">
                             {submissions.data.map(sub => (
-                                <Link
-                                    key={sub.id}
-                                    href={route('submissions.show', [sub.id, { source: 'admin-submissions', form_id: form.id }])}
-                                    className="block p-3.5 hover:bg-slate-50 active:bg-slate-100 transition-colors"
-                                >
-                                    <div className="flex justify-between items-start gap-3">
-                                        <div className="flex-1 min-w-0 relative">
-                                            {/* Subject */}
-                                            <p className="text-sm font-semibold text-slate-900 truncate pr-2">
-                                                {sub.subject || 'No Subject'}
-                                            </p>
+                                <div key={sub.id} className="p-3.5 space-y-2.5">
+                                    <Link
+                                        href={route('submissions.show', [sub.id, { source: 'admin-submissions', form_id: form.id }])}
+                                        className="block hover:bg-slate-50 active:bg-slate-100 transition-colors rounded"
+                                    >
+                                        <div className="flex justify-between items-start gap-3">
+                                            <div className="flex-1 min-w-0 relative">
+                                                {/* Subject */}
+                                                <p className="text-sm font-semibold text-slate-900 truncate pr-2">
+                                                    {sub.subject || 'No Subject'}
+                                                </p>
 
-                                            {/* Meta: User & Date */}
-                                            <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5 truncate">
-                                                <span className="font-medium text-slate-700 shrink-0">{sub.user?.name}</span>
-                                                <span className="text-slate-300">•</span>
-                                                <span className="truncate">{new Date(sub.created_at).toLocaleDateString()}</span>
+                                                {/* Meta: User & Date */}
+                                                <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5 truncate">
+                                                    <span className="font-medium text-slate-700 shrink-0">{sub.user?.name}</span>
+                                                    <span className="text-slate-300">•</span>
+                                                    <span className="truncate">{new Date(sub.created_at).toLocaleDateString()}</span>
+                                                </div>
+
+                                                {/* Approvals (Minimalist) */}
+                                                {sub.approvals && sub.approvals.length > 0 && (
+                                                    <div className="flex items-center gap-1 mt-2">
+                                                        {sub.approvals.map((app: any, idx: number) => (
+                                                            <ApprovalChainItem key={idx} approval={app} index={idx} className="scale-90 origin-left" />
+                                                        ))}
+                                                    </div>
+                                                )}
                                             </div>
 
-                                            {/* Approvals (Minimalist) */}
-                                            {sub.approvals && sub.approvals.length > 0 && (
-                                                <div className="flex items-center gap-1 mt-2">
-                                                    {sub.approvals.map((app: any, idx: number) => (
-                                                        <ApprovalChainItem key={idx} approval={app} index={idx} className="scale-90 origin-left" />
-                                                    ))}
-                                                </div>
-                                            )}
+                                            {/* Status Badge */}
+                                            <div className="flex flex-col items-end gap-2">
+                                                <Badge variant={
+                                                    sub.status === 'approved' ? 'default' :
+                                                        sub.status === 'rejected' ? 'destructive' : 'secondary'
+                                                } className={cn(
+                                                    "capitalize shadow-none font-normal h-6 px-2 shrink-0",
+                                                    sub.status === 'approved' && "bg-success/15 text-success-text hover:bg-success/15 hover:text-success-text",
+                                                    sub.status === 'rejected' && "bg-destructive/15 text-destructive-text hover:bg-destructive/15 hover:text-destructive-text",
+                                                    sub.status === 'pending' && "bg-warning/15 text-warning-text hover:bg-warning/15 hover:text-warning-text"
+                                                )}>
+                                                    {sub.status}
+                                                </Badge>
+                                            </div>
                                         </div>
-
-                                        {/* Status Badge */}
-                                        <div className="flex flex-col items-end gap-2">
-                                            <Badge variant={
-                                                sub.status === 'approved' ? 'default' :
-                                                    sub.status === 'rejected' ? 'destructive' : 'secondary'
-                                            } className={cn(
-                                                "capitalize shadow-none font-normal h-6 px-2 shrink-0",
-                                                sub.status === 'approved' && "bg-success/15 text-success-text hover:bg-success/15 hover:text-success-text",
-                                                sub.status === 'rejected' && "bg-destructive/15 text-destructive-text hover:bg-destructive/15 hover:text-destructive-text",
-                                                sub.status === 'pending' && "bg-warning/15 text-warning-text hover:bg-warning/15 hover:text-warning-text"
-                                            )}>
-                                                {sub.status}
-                                            </Badge>
-                                        </div>
-                                    </div>
-                                </Link>
+                                    </Link>
+                                    {isSuperAdmin && sub.status === 'pending' && (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() => openForceCompleteDialog([sub.id])}
+                                            className="w-full border-primary/30 text-primary hover:bg-primary/5"
+                                        >
+                                            <ShieldCheck className="mr-1.5 h-3.5 w-3.5" />
+                                            Tandai Approval Selesai
+                                        </Button>
+                                    )}
+                                </div>
                             ))}
                             {submissions.data.length === 0 && (
                                 <EmptyState
@@ -140,6 +242,16 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="border-b bg-slate-50/50 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                                        {isSuperAdmin && (
+                                            <th className="pl-6 pr-2 py-4 w-10">
+                                                <Checkbox
+                                                    checked={allPendingSelected}
+                                                    onCheckedChange={(checked) => toggleSelectAllPending(checked === true)}
+                                                    disabled={pendingVisibleIds.length === 0}
+                                                    aria-label="Select all pending submissions"
+                                                />
+                                            </th>
+                                        )}
                                         <th className="px-6 py-4">Submitter</th>
                                         <th className="px-6 py-4">Subject</th>
                                         <th className="px-6 py-4">Submitted At</th>
@@ -151,6 +263,17 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                                 <tbody className="divide-y divide-slate-100">
                                     {submissions.data.map(sub => (
                                         <tr key={sub.id} className="hover:bg-muted/50 transition-colors">
+                                            {isSuperAdmin && (
+                                                <td className="pl-6 pr-2 py-4">
+                                                    {sub.status === 'pending' ? (
+                                                        <Checkbox
+                                                            checked={selectedIds.includes(sub.id)}
+                                                            onCheckedChange={(checked) => toggleSelectOne(sub.id, checked === true)}
+                                                            aria-label={`Select submission ${sub.id}`}
+                                                        />
+                                                    ) : null}
+                                                </td>
+                                            )}
                                             <td className="px-6 py-4">
                                                 <div className="flex flex-col">
                                                     <span className="font-medium text-slate-900">{sub.user?.name}</span>
@@ -193,6 +316,19 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                                             <td className="px-6 py-4 text-right">
                                                 <div className="inline-flex items-center justify-end gap-1">
                                                     <FileLinksMenu files={sub.file_links} variant="button" />
+                                                    {isSuperAdmin && sub.status === 'pending' && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={() => openForceCompleteDialog([sub.id])}
+                                                            className="border-primary/30 text-primary hover:bg-primary/5"
+                                                            title="Tandai approval pengajuan ini selesai"
+                                                        >
+                                                            <ShieldCheck className="mr-1.5 h-3.5 w-3.5" />
+                                                            Selesaikan
+                                                        </Button>
+                                                    )}
                                                     <Button variant="ghost" size="sm" asChild className="text-primary hover:text-primary hover:bg-primary/10">
                                                         <Link href={route('submissions.show', [sub.id, { source: 'admin-submissions', form_id: form.id }])}>
                                                             <Eye className="mr-2 h-4 w-4" /> View Details
@@ -204,7 +340,7 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                                     ))}
                                     {submissions.data.length === 0 && (
                                         <tr>
-                                            <td colSpan={5} className="p-0">
+                                            <td colSpan={isSuperAdmin ? 7 : 6} className="p-0">
                                                 <EmptyState
                                                     icon={Eye}
                                                     title="No submissions yet"
@@ -225,6 +361,69 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                     )}
                 </Card>
             </div>
+
+            <Dialog open={!!dialogTargetIds} onOpenChange={(open) => !open && closeForceCompleteDialog()}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Tandai Approval Selesai (Superadmin)</DialogTitle>
+                        <DialogDescription>
+                            {dialogTargetIds && dialogTargetIds.length > 1
+                                ? `${dialogTargetIds.length} pengajuan berstatus pending akan ditandai selesai (Approved) beserta seluruh sisa tahap approval-nya.`
+                                : `Seluruh sisa tahap approval pada pengajuan #${dialogTargetIds?.[0]} akan ditandai selesai (Approved) dan dicatat di Audit Trail.`}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={submitForceComplete} className="space-y-4 py-2">
+                        <div className="space-y-2">
+                            <Label htmlFor="bulk-force-reason">Alasan / Keterangan (Wajib)</Label>
+                            <Textarea
+                                id="bulk-force-reason"
+                                value={forceForm.data.reason}
+                                onChange={(e) => forceForm.setData('reason', e.target.value)}
+                                placeholder="Contoh: Approver lama sudah diganti, diselesaikan oleh Superadmin..."
+                                className="min-h-[100px]"
+                                required
+                            />
+                            {forceForm.errors.reason && (
+                                <p className="text-xs text-destructive">{forceForm.errors.reason}</p>
+                            )}
+                        </div>
+
+                        <div className="flex items-start space-x-2.5 rounded-lg border bg-slate-50 p-3">
+                            <Checkbox
+                                id="skip-processor-bulk"
+                                checked={forceForm.data.skip_processor}
+                                onCheckedChange={(checked) => forceForm.setData('skip_processor', checked === true)}
+                            />
+                            <div className="grid gap-1 leading-none">
+                                <label
+                                    htmlFor="skip-processor-bulk"
+                                    className="text-xs sm:text-sm font-medium text-slate-800 cursor-pointer"
+                                >
+                                    Lewati antrean Admin Proses (jika form memiliki Processor)
+                                </label>
+                                <p className="text-[11px] text-muted-foreground">
+                                    Centang jika dokumen lama ini tidak perlu ditindaklanjuti lagi oleh Admin Proses.
+                                </p>
+                            </div>
+                        </div>
+
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={closeForceCompleteDialog}>
+                                Batal
+                            </Button>
+                            <Button
+                                type="submit"
+                                disabled={forceForm.processing}
+                                className="bg-primary hover:bg-primary/90 text-white"
+                            >
+                                <ShieldCheck className="h-4 w-4 mr-1.5" />
+                                Konfirmasi Selesai
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
         </AuthenticatedLayout>
     );
 }

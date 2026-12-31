@@ -559,4 +559,71 @@ class SubmissionService
             }
         });
     }
+
+    /**
+     * Force-complete remaining pending approvals on a submission by Superadmin
+     * (e.g. when an assigned approver was replaced or is unavailable).
+     */
+    public function forceCompleteApproval(Submission $submission, User $actor, string $reason, bool $skipProcessor = false): bool
+    {
+        $cleanReason = trim($reason);
+        $completed = false;
+
+        DB::transaction(function () use ($submission, $actor, $cleanReason, $skipProcessor, &$completed) {
+            $locked = Submission::whereKey($submission->id)->with(['form.processor', 'user'])->lockForUpdate()->first();
+            if (! $locked || $locked->status !== 'pending') {
+                return;
+            }
+
+            $overrideNote = "[Diselesaikan oleh Superadmin {$actor->name}] {$cleanReason}";
+
+            $locked->approvals()
+                ->where('status', 'pending')
+                ->update([
+                    'status' => 'approved',
+                    'note' => $overrideNote,
+                    'updated_at' => now(),
+                ]);
+
+            $locked->update([
+                'status' => 'approved',
+            ]);
+
+            if (! $skipProcessor && $locked->form?->processor) {
+                $this->markReadyForProcessingIfConfigured($locked);
+            }
+
+            $description = "Approval submission #{$locked->id} diselesaikan oleh Superadmin {$actor->name}. Reason: {$cleanReason}";
+            $this->logActivity('force_approved', $description, $locked);
+
+            if ($locked->user) {
+                Notification::send($locked->user, new SubmissionStatusUpdated($locked, $actor, 'approved'));
+            }
+
+            $completed = true;
+        });
+
+        return $completed;
+    }
+
+    /**
+     * Force-complete multiple pending submissions by Superadmin.
+     *
+     * @param  array<int, int|string>  $submissionIds
+     */
+    public function bulkForceCompleteApprovals(array $submissionIds, User $actor, string $reason, bool $skipProcessor = false): int
+    {
+        $completedCount = 0;
+        $submissions = Submission::whereIn('id', $submissionIds)
+            ->where('status', 'pending')
+            ->get();
+
+        foreach ($submissions as $submission) {
+            if ($this->forceCompleteApproval($submission, $actor, $reason, $skipProcessor)) {
+                $completedCount++;
+            }
+        }
+
+        return $completedCount;
+    }
 }

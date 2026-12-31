@@ -140,7 +140,7 @@ export function ApproverSettings({
                 </CardHeader>
                 <CardContent className="p-4 space-y-3">
                     <p className="text-xs text-gray-500">
-                        Pilih 1 personil dengan role <strong>Processor</strong> yang bertugas menindaklanjuti dokumen setelah seluruh pejabat memberikan persetujuan (misalnya proses transfer/pencairan anggaran).
+                        Pilih 1 personil dengan role <strong>Processor</strong> yang bertugas menindaklanjuti dokumen setelah seluruh pihak penyetuju (approver) memberikan persetujuan (misalnya proses transfer/pencairan anggaran).
                     </p>
                     <Select
                         value={processorId ? processorId.toString() : 'none'}
