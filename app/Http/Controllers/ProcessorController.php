@@ -31,15 +31,23 @@ class ProcessorController extends Controller
         $formId = $request->input('form_id');
 
         $baseQuery = Submission::query()
-            ->where('status', 'approved')
-            ->whereNotNull('processing_status')
+            ->where(function ($query) {
+                $query->where(function ($q) {
+                    $q->where('status', 'approved')
+                        ->whereNotNull('processing_status');
+                })->orWhere(function ($q) {
+                    $q->where('status', '!=', 'approved')
+                        ->whereHas('form', fn ($f) => $f->whereNotNull('processor_id'));
+                });
+            })
             ->when(! $isSuperAdmin, function ($query) use ($user) {
                 $query->whereHas('form', fn ($f) => $f->where('processor_id', $user->id));
             });
 
         $counts = [
-            'pending' => (clone $baseQuery)->where('processing_status', 'pending')->count(),
-            'completed' => (clone $baseQuery)->where('processing_status', 'completed')->count(),
+            'pending' => (clone $baseQuery)->where('status', 'approved')->where('processing_status', 'pending')->count(),
+            'completed' => (clone $baseQuery)->where('status', 'approved')->where('processing_status', 'completed')->count(),
+            'awaiting_approval' => (clone $baseQuery)->where('status', '!=', 'approved')->count(),
         ];
 
         $submissions = (clone $baseQuery)
@@ -51,7 +59,12 @@ class ProcessorController extends Controller
                 'values' => fn ($q) => $q->whereHas('field', fn ($f) => $f->where('type', 'file'))->with('field:id,label,type'),
             ])
             ->when($processingStatus && $processingStatus !== 'all', function ($query) use ($processingStatus) {
-                $query->where('processing_status', $processingStatus);
+                if ($processingStatus === 'awaiting_approval') {
+                    $query->where('status', '!=', 'approved');
+                } else {
+                    $query->where('status', 'approved')
+                        ->where('processing_status', $processingStatus);
+                }
             })
             ->when($formId && $formId !== 'all', function ($query) use ($formId) {
                 $query->where('form_id', $formId);
@@ -71,7 +84,11 @@ class ProcessorController extends Controller
                     }
                 });
             })
-            ->orderByRaw("CASE WHEN processing_status = 'pending' THEN 0 ELSE 1 END ASC")
+            ->orderByRaw("CASE
+                WHEN status = 'approved' AND processing_status = 'pending' THEN 0
+                WHEN status != 'approved' THEN 1
+                ELSE 2
+            END ASC")
             ->latest('updated_at')
             ->paginate(15)
             ->withQueryString();

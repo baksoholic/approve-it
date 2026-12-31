@@ -13,24 +13,32 @@ class SubmissionPolicy
      */
     public function view(User $user, Submission $submission): bool
     {
-        // 1. Owners can always view
-        if ($submission->user_id === $user->id) {
+        $roleKey = $user->role?->key;
+
+        // 1. Superadmins & Archivers can access all documents (including Document Archives)
+        if ($roleKey === 'superadmin' || $roleKey === 'archiver') {
             return true;
         }
 
-        // 2. Approvers for this submission can view
+        // 2. User who submitted the document
+        if ((int) $submission->user_id === (int) $user->id) {
+            return true;
+        }
+
+        // 3. Assigned approver for this submission
         if ($submission->approvals()->where('user_id', $user->id)->exists()) {
             return true;
         }
 
-        // 3. Superadmins/Archivers can view anything
-        if ($user->role?->key === 'superadmin' || $user->role?->key === 'archiver') {
-            return true;
-        }
+        // 4. Assigned post-approval processor can view submissions for their form (even before approval) or already processed by them
+        if ($roleKey === 'processor') {
+            if ((int) $submission->processed_by === (int) $user->id) {
+                return true;
+            }
 
-        // 4. Assigned post-approval processor can view submissions for their form
-        if ($user->role?->key === 'processor' && (int) $submission->form?->processor_id === (int) $user->id) {
-            return true;
+            if ((int) $submission->form?->processor_id === (int) $user->id) {
+                return true;
+            }
         }
 
         return false;

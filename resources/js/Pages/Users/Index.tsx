@@ -37,6 +37,19 @@ interface UsersIndexProps extends PageProps {
     users: User[];
 }
 
+function getRoleBadgeClass(roleKey?: string): string {
+    switch (roleKey) {
+        case 'superadmin':
+            return 'bg-primary text-white border-transparent';
+        case 'processor':
+            return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+        case 'archiver':
+            return 'bg-blue-100 text-blue-800 border-blue-200';
+        default:
+            return 'bg-slate-100 text-slate-700 border-slate-200';
+    }
+}
+
 export default function Index({ auth, users: initialUsers }: UsersIndexProps) {
     const [search, setSearch] = useState('');
     const [userToDelete, setUserToDelete] = useState<User | null>(null);
@@ -130,7 +143,7 @@ export default function Index({ auth, users: initialUsers }: UsersIndexProps) {
                                             </DropdownMenu>
                                         </div>
                                         <div className="flex items-center gap-2">
-                                            <Badge variant={user.role_id === 1 ? "default" : "secondary"} className="text-xs">
+                                            <Badge variant="outline" className={`text-xs ${getRoleBadgeClass(user.role?.key)}`}>
                                                 {user.role?.name || 'User'}
                                             </Badge>
                                             <Badge variant="outline" className="text-green-600 border-green-200 bg-green-50 text-[10px]">Active</Badge>
@@ -167,7 +180,7 @@ export default function Index({ auth, users: initialUsers }: UsersIndexProps) {
                                                 </TableCell>
                                                 <TableCell>{user.email}</TableCell>
                                                 <TableCell>
-                                                    <Badge variant={user.role_id === 1 ? "default" : "secondary"}>
+                                                    <Badge variant="outline" className={getRoleBadgeClass(user.role?.key)}>
                                                         {user.role?.name || 'User'}
                                                     </Badge>
                                                 </TableCell>
