@@ -70,9 +70,13 @@ class SubmissionController extends Controller
             });
         };
 
+        $fileValuesRelation = fn ($q) => $q
+            ->whereHas('field', fn ($f) => $f->where('type', 'file'))
+            ->with('field:id,label,type');
+
         // 2. My Submissions
         $user = auth()->user();
-        $mySubmissions = Submission::with(['form', 'approvals.user'])
+        $mySubmissions = Submission::with(['form', 'approvals.user', 'values' => $fileValuesRelation])
             ->where('user_id', $user->id)
             ->when($escapedSearch !== '', function ($query) use ($applySubmissionSearch) {
                 $applySubmissionSearch($query, false);
@@ -83,6 +87,13 @@ class SubmissionController extends Controller
             ->latest()
             ->paginate(10)
             ->withQueryString();
+
+        $mySubmissions->getCollection()->transform(function (Submission $submission) {
+            $submission->setAttribute('file_links', $this->googleDriveService->extractFileLinks($submission));
+            $submission->unsetRelation('values');
+
+            return $submission;
+        });
 
         // 3. Incoming Approvals (For current user)
         // For SEQUENTIAL: only show if current_step == my order
@@ -105,10 +116,22 @@ class SubmissionController extends Controller
                     $applySubmissionSearch($q, true);
                 }
             })
-            ->with(['submission.form', 'submission.user'])
+            ->with(['submission.form', 'submission.user', 'submission.values' => $fileValuesRelation])
             ->latest()
             ->paginate(10, ['*'], 'approvals_page')
             ->withQueryString();
+
+        $incomingApprovals->getCollection()->transform(function (SubmissionApproval $approval) {
+            if ($approval->submission) {
+                $approval->submission->setAttribute(
+                    'file_links',
+                    $this->googleDriveService->extractFileLinks($approval->submission)
+                );
+                $approval->submission->unsetRelation('values');
+            }
+
+            return $approval;
+        });
 
         // 4. Approval History (For current user)
         $approvalHistory = SubmissionApproval::where('user_id', $user->id)
@@ -121,10 +144,22 @@ class SubmissionController extends Controller
                     $applySubmissionSearch($q, true);
                 });
             })
-            ->with(['submission.form', 'submission.user'])
+            ->with(['submission.form', 'submission.user', 'submission.values' => $fileValuesRelation])
             ->latest('updated_at') // Sort by when decision was made
             ->paginate(10, ['*'], 'history_page')
             ->withQueryString();
+
+        $approvalHistory->getCollection()->transform(function (SubmissionApproval $approval) {
+            if ($approval->submission) {
+                $approval->submission->setAttribute(
+                    'file_links',
+                    $this->googleDriveService->extractFileLinks($approval->submission)
+                );
+                $approval->submission->unsetRelation('values');
+            }
+
+            return $approval;
+        });
 
         return Inertia::render('User/Forms/Index', [
             'forms' => $forms,

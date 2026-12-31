@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Form;
 use App\Models\Submission;
+use App\Services\GoogleDriveService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -12,7 +13,7 @@ class ArchiverController extends Controller
     /**
      * Display a listing of all submissions for the archive.
      */
-    public function index(Request $request)
+    public function index(Request $request, GoogleDriveService $googleDriveService)
     {
         $search = $request->input('search');
         $status = $request->input('status');
@@ -20,12 +21,19 @@ class ArchiverController extends Controller
         $date = $request->input('date');
         $archived = $request->input('archived');
 
-        $submissions = Submission::with(['user', 'form'])
+        $submissions = Submission::with([
+            'user',
+            'form',
+            'values' => fn ($q) => $q->whereHas('field', fn ($f) => $f->where('type', 'file'))->with('field:id,label,type'),
+        ])
             ->when($search, function ($query, $search) {
-                $query->whereHas('user', function ($q) use ($search) {
-                    $q->where('name', 'like', "%{$search}%")
-                        ->orWhere('email', 'like', "%{$search}%");
-                })->orWhere('subject', 'like', "%{$search}%");
+                $escaped = str_replace(['%', '_'], ['\\%', '\\_'], $search);
+                $query->where(function ($q) use ($escaped) {
+                    $q->whereHas('user', function ($uq) use ($escaped) {
+                        $uq->where('name', 'like', "%{$escaped}%")
+                            ->orWhere('email', 'like', "%{$escaped}%");
+                    })->orWhere('subject', 'like', "%{$escaped}%");
+                });
             })
             ->when($status, function ($query, $status) {
                 $query->where('status', $status);
@@ -48,6 +56,13 @@ class ArchiverController extends Controller
             ->latest()
             ->paginate(15)
             ->withQueryString();
+
+        $submissions->getCollection()->transform(function (Submission $submission) use ($googleDriveService) {
+            $submission->setAttribute('file_links', $googleDriveService->extractFileLinks($submission));
+            $submission->unsetRelation('values');
+
+            return $submission;
+        });
 
         $forms = Form::select('id', 'name')->get();
         return Inertia::render('Admin/Archives/Index', [

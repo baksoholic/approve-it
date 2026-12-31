@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Setting;
+use App\Models\Submission;
 use Google\Client;
 use Google\Service\Drive;
 use Illuminate\Support\Facades\Log;
@@ -122,6 +123,205 @@ class GoogleDriveService
         }
     }
     /**
+     * Build direct Google Drive file links for a submission's eager-loaded file values.
+     *
+     * @return array<int, array{id: int, label: string, name: string, status: string, url: string, is_direct: bool}>
+     */
+    public function extractFileLinks(Submission $submission): array
+    {
+        if (! $submission->relationLoaded('values')) {
+            return [];
+        }
+
+        $links = [];
+        foreach ($submission->values as $val) {
+            if ($val->field?->type !== 'file') {
+                continue;
+            }
+
+            $info = $this->parseStoredFileValue($val->value);
+            if ($info['status'] === 'empty') {
+                continue;
+            }
+
+            $links[] = [
+                'id' => $val->id,
+                'label' => $val->field->label ?? 'File',
+                'name' => $info['original_name'] ?: 'Attached File',
+                'status' => $info['status'],
+                'url' => $info['google_url'] ?: route('submissions.view', [$submission->id, $val->id]),
+                'is_direct' => ! empty($info['google_url']),
+            ];
+        }
+
+        return $links;
+    }
+
+    /**
+     * Create an authenticated Google Drive API client using stored settings.
+     *
+     * @return array{service: Drive, folder_id: ?string}|null
+     */
+    public function createDriveService(): ?array
+    {
+        $settings = Setting::whereIn('key', [
+            'google_client_id',
+            'google_client_secret',
+            'google_refresh_token',
+            'google_folder_id',
+        ])->pluck('value', 'key');
+
+        $clientId = $settings['google_client_id'] ?? config('filesystems.disks.google.clientId');
+        $rawSecret = $settings['google_client_secret'] ?? config('filesystems.disks.google.clientSecret');
+        $rawToken = $settings['google_refresh_token'] ?? config('filesystems.disks.google.refreshToken');
+        $folderId = $settings['google_folder_id'] ?? config('filesystems.disks.google.folderId');
+
+        if (! $clientId || ! $rawSecret || ! $rawToken) {
+            return null;
+        }
+
+        try {
+            $secret = \Illuminate\Support\Facades\Crypt::decryptString($rawSecret);
+        } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
+            $secret = $rawSecret;
+        }
+
+        try {
+            $token = \Illuminate\Support\Facades\Crypt::decryptString($rawToken);
+        } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
+            $token = $rawToken;
+        }
+
+        $client = new Client;
+        $client->setClientId($clientId);
+        $client->setClientSecret($secret);
+        $client->refreshToken($token);
+
+        return [
+            'service' => new Drive($client),
+            'folder_id' => $folderId ?: null,
+        ];
+    }
+
+    /**
+     * Batch-resolve and persist direct Google Drive URLs for legacy submission values.
+     *
+     * @return array{total_candidates: int, indexed_drive_files: int, updated: int, skipped: int, not_found: int}
+     */
+    public function backfillMissingLinks(bool $dryRun = false): array
+    {
+        $driveCtx = $this->createDriveService();
+        if (! $driveCtx) {
+            throw new \RuntimeException('Google Drive credentials are not configured.');
+        }
+
+        /** @var Drive $service */
+        $service = $driveCtx['service'];
+        $rootFolderId = $driveCtx['folder_id'];
+
+        // Locate the "documents" folder under configured root folder (or anywhere if root is unset)
+        $folderQuery = "mimeType = 'application/vnd.google-apps.folder' and name = 'documents' and trashed = false";
+        if ($rootFolderId) {
+            $folderQuery .= " and '{$rootFolderId}' in parents";
+        }
+
+        $folderResult = $service->files->listFiles([
+            'q' => $folderQuery,
+            'fields' => 'files(id, name)',
+            'pageSize' => 10,
+            'supportsAllDrives' => true,
+            'includeItemsFromAllDrives' => true,
+        ]);
+
+        $folderFiles = $folderResult->getFiles();
+        $docsFolderId = ! empty($folderFiles) ? $folderFiles[0]->getId() : $rootFolderId;
+
+        // Index all files inside the documents folder in batches of 1000
+        $fileMap = [];
+        $pageToken = null;
+        do {
+            $listQuery = 'trashed = false';
+            if ($docsFolderId) {
+                $listQuery .= " and '{$docsFolderId}' in parents";
+            }
+
+            $params = [
+                'q' => $listQuery,
+                'fields' => 'nextPageToken, files(id, name)',
+                'pageSize' => 1000,
+                'supportsAllDrives' => true,
+                'includeItemsFromAllDrives' => true,
+            ];
+            if ($pageToken) {
+                $params['pageToken'] = $pageToken;
+            }
+
+            $response = $service->files->listFiles($params);
+            foreach ($response->getFiles() as $file) {
+                $fileMap[$file->getName()] = $file->getId();
+            }
+            $pageToken = $response->getNextPageToken();
+        } while ($pageToken);
+
+        $totalCandidates = 0;
+        $updated = 0;
+        $skipped = 0;
+        $notFound = 0;
+
+        \App\Models\SubmissionValue::query()
+            ->whereHas('field', fn ($q) => $q->where('type', 'file'))
+            ->whereNotNull('value')
+            ->where('value', '!=', '')
+            ->chunkById(200, function ($values) use (&$totalCandidates, &$updated, &$skipped, &$notFound, $fileMap, $dryRun) {
+                foreach ($values as $val) {
+                    $info = $this->parseStoredFileValue($val->value);
+
+                    if (! empty($info['google_url']) || in_array($info['status'], ['uploading', 'failed', 'empty'], true)) {
+                        $skipped++;
+                        continue;
+                    }
+
+                    $path = $info['path'];
+                    if (! $path) {
+                        $skipped++;
+                        continue;
+                    }
+
+                    $totalCandidates++;
+                    $basename = basename($path);
+                    $fileId = $fileMap[$basename] ?? null;
+
+                    if (! $fileId) {
+                        $notFound++;
+                        continue;
+                    }
+
+                    if (! $dryRun) {
+                        $val->update([
+                            'value' => json_encode([
+                                'status' => 'uploaded',
+                                'path' => $path,
+                                'original_name' => $info['original_name'] ?: $basename,
+                                'google_file_id' => $fileId,
+                                'google_url' => $this->buildViewUrl($fileId),
+                            ]),
+                        ]);
+                    }
+
+                    $updated++;
+                }
+            });
+
+        return [
+            'total_candidates' => $totalCandidates,
+            'indexed_drive_files' => count($fileMap),
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'not_found' => $notFound,
+        ];
+    }
+
+    /**
      * Get the Google Drive storage quota.
      *
      * @return array|null
@@ -129,36 +329,13 @@ class GoogleDriveService
     public function getQuota(): ?array
     {
         try {
-            $settings = Setting::whereIn('key', [
-                'google_client_id',
-                'google_client_secret',
-                'google_refresh_token'
-            ])->pluck('value', 'key');
-
-            if (!isset($settings['google_client_id'], $settings['google_client_secret'], $settings['google_refresh_token'])) {
+            $driveCtx = $this->createDriveService();
+            if (! $driveCtx) {
                 return null;
             }
 
-            $client = new Client();
-            $client->setClientId($settings['google_client_id']);
-
-            // Decrypt Secret
-            try {
-                $secret = \Illuminate\Support\Facades\Crypt::decryptString($settings['google_client_secret']);
-            } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
-                $secret = $settings['google_client_secret'];
-            }
-            $client->setClientSecret($secret);
-
-            // Decrypt Refresh Token
-            try {
-                $token = \Illuminate\Support\Facades\Crypt::decryptString($settings['google_refresh_token']);
-            } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
-                $token = $settings['google_refresh_token'];
-            }
-            $client->refreshToken($token);
-
-            $service = new Drive($client);
+            /** @var Drive $service */
+            $service = $driveCtx['service'];
             $about = $service->about->get(['fields' => 'storageQuota']);
             $quota = $about->getStorageQuota();
 

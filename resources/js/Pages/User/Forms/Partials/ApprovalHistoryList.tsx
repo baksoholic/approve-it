@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { SubmissionStatusBadge } from '@/Components/SubmissionStatusBadge';
 import Pagination from '@/Components/Pagination';
 import { EmptyState } from '@/Components/ui/empty-state';
+import { FileLinksMenu } from '@/Components/FileLinksMenu';
 import { History } from 'lucide-react';
 
 interface ApprovalHistoryListProps {
@@ -41,7 +42,10 @@ export default function ApprovalHistoryList({ history }: ApprovalHistoryListProp
                                         })}
                                     </p>
                                 </div>
-                                <SubmissionStatusBadge status={item.status} className="shrink-0" />
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <FileLinksMenu files={item.submission.file_links} variant="icon" />
+                                    <SubmissionStatusBadge status={item.status} className="shrink-0" />
+                                </div>
                             </div>
                         </Link>
                     ))}
@@ -64,6 +68,7 @@ export default function ApprovalHistoryList({ history }: ApprovalHistoryListProp
                                 <th className="px-6 py-4">Submitter</th>
                                 <th className="px-6 py-4">Action Date</th>
                                 <th className="px-6 py-4">Your Action</th>
+                                <th className="px-6 py-4 text-right">Files</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -85,11 +90,14 @@ export default function ApprovalHistoryList({ history }: ApprovalHistoryListProp
                                     <td className="px-6 py-4">
                                         <SubmissionStatusBadge status={item.status} />
                                     </td>
+                                    <td className="px-6 py-4 text-right">
+                                        <FileLinksMenu files={item.submission.file_links} variant="button" />
+                                    </td>
                                 </tr>
                             ))}
                             {history.data.length === 0 && (
                                 <tr>
-                                    <td colSpan={4} className="p-0">
+                                    <td colSpan={5} className="p-0">
                                         <EmptyState
                                             icon={History}
                                             title="No history found"

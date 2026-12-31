@@ -23,6 +23,7 @@ import {
 } from '@/Components/ui/dialog';
 import { Label } from '@/Components/ui/label';
 import { Textarea } from '@/Components/ui/textarea';
+import { FileLinksMenu } from '@/Components/FileLinksMenu';
 import { Eye, Check, X, Inbox } from 'lucide-react';
 
 interface IncomingApprovalsListProps {
@@ -94,6 +95,7 @@ export default function IncomingApprovalsList({ approvals }: IncomingApprovalsLi
                                 </div>
                                 {/* Action Buttons */}
                                 <div className="flex gap-2">
+                                    <FileLinksMenu files={approval.submission.file_links} variant="icon" className="h-9 w-9 border" />
                                     <Button
                                         variant="outline"
                                         size="sm"
@@ -168,7 +170,8 @@ export default function IncomingApprovalsList({ approvals }: IncomingApprovalsLi
                                             {new Date(approval.submission.created_at).toLocaleString()}
                                         </td>
                                         <td className="pl-6 pr-8 py-4 text-right">
-                                            <div className="flex justify-end">
+                                            <div className="flex justify-end items-center gap-2">
+                                                <FileLinksMenu files={approval.submission.file_links} variant="button" />
                                                 <div className="flex items-center rounded-md border bg-white shadow-sm">
                                                     <TooltipProvider>
                                                         <Tooltip>

@@ -25,6 +25,7 @@ import { Calendar } from "@/Components/ui/calendar";
 import { format } from "date-fns";
 import { Check } from "lucide-react";
 import { toast } from 'sonner';
+import { FileLinksMenu } from '@/Components/FileLinksMenu';
 
 
 interface ArchivesProps extends PageProps {
@@ -315,8 +316,9 @@ export default function Archives({ auth, submissions, forms, filters }: Archives
                                         </div>
                                     </Link>
 
-                                    {/* Quick Action: Toggle Archive */}
-                                    <div className="absolute right-2 top-1/2 -translate-y-1/2">
+                                    {/* Quick Actions: Open Drive & Toggle Archive */}
+                                    <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
+                                        <FileLinksMenu files={sub.file_links} variant="icon" />
                                         <Button
                                             variant="ghost"
                                             size="icon"
@@ -399,23 +401,25 @@ export default function Archives({ auth, submissions, forms, filters }: Archives
                                                 <SubmissionStatusBadge status={sub.status} />
                                             </td>
                                             <td className="px-6 py-4 text-right">
-                                                <Button variant="ghost" size="sm" asChild className="text-primary hover:bg-primary/10">
-                                                    <Link href={`${route('submissions.show', sub.id)}?source=archives`}>
-                                                        <Eye className="mr-2 h-4 w-4" /> View Details
-                                                    </Link>
-                                                </Button>
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() => toggleArchive(sub.id)}
-                                                    className={cn(
-                                                        "ml-2",
-                                                        sub.archived_at ? "text-yellow-600 hover:text-yellow-700 hover:bg-yellow-50" : "text-slate-500 hover:text-slate-700"
-                                                    )}
-                                                    title={sub.archived_at ? "Unarchive" : "Archive"}
-                                                >
-                                                    {sub.archived_at ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
-                                                </Button>
+                                                <div className="inline-flex items-center justify-end gap-1">
+                                                    <FileLinksMenu files={sub.file_links} variant="button" />
+                                                    <Button variant="ghost" size="sm" asChild className="text-primary hover:bg-primary/10">
+                                                        <Link href={`${route('submissions.show', sub.id)}?source=archives`}>
+                                                            <Eye className="mr-2 h-4 w-4" /> View Details
+                                                        </Link>
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        onClick={() => toggleArchive(sub.id)}
+                                                        className={cn(
+                                                            sub.archived_at ? "text-yellow-600 hover:text-yellow-700 hover:bg-yellow-50" : "text-slate-500 hover:text-slate-700"
+                                                        )}
+                                                        title={sub.archived_at ? "Unarchive" : "Archive"}
+                                                    >
+                                                        {sub.archived_at ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
+                                                    </Button>
+                                                </div>
                                             </td>
                                         </tr>
                                     ))}

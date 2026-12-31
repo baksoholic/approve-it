@@ -12,6 +12,7 @@ import { Input } from '@/Components/ui/input';
 import { EmptyState } from '@/Components/ui/empty-state';
 import React from 'react';
 import ApprovalChainItem from '@/Components/ApprovalChainItem';
+import { FileLinksMenu } from '@/Components/FileLinksMenu';
 
 export default function Submissions({ auth, form, submissions, filters }: PageProps<{
     form: Form,
@@ -190,11 +191,14 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4 text-right">
-                                                <Button variant="ghost" size="sm" asChild className="text-primary hover:text-primary hover:bg-primary/10">
-                                                    <Link href={route('submissions.show', [sub.id, { source: 'admin-submissions', form_id: form.id }])}>
-                                                        <Eye className="mr-2 h-4 w-4" /> View Details
-                                                    </Link>
-                                                </Button>
+                                                <div className="inline-flex items-center justify-end gap-1">
+                                                    <FileLinksMenu files={sub.file_links} variant="button" />
+                                                    <Button variant="ghost" size="sm" asChild className="text-primary hover:text-primary hover:bg-primary/10">
+                                                        <Link href={route('submissions.show', [sub.id, { source: 'admin-submissions', form_id: form.id }])}>
+                                                            <Eye className="mr-2 h-4 w-4" /> View Details
+                                                        </Link>
+                                                    </Button>
+                                                </div>
                                             </td>
                                         </tr>
                                     ))}

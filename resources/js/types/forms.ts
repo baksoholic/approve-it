@@ -39,6 +39,15 @@ export interface FormWithFields extends Form {
     fields: FormField[];
 }
 
+export interface SubmissionFileLink {
+    id: number;
+    label: string;
+    name: string;
+    status: string;
+    url: string;
+    is_direct: boolean;
+}
+
 export interface Submission {
     id: number;
     user_id: number;
@@ -50,6 +59,7 @@ export interface Submission {
     user?: { id: number; name: string; email: string };
     current_step?: number;
     archived_at?: string | null;
+    file_links?: SubmissionFileLink[];
 }
 
 export interface SubmissionValue {
@@ -95,6 +105,7 @@ export interface IncomingApproval {
         form: { name: string };
         created_at: string;
         values: { value: string; field: { label: string; type: string } }[];
+        file_links?: SubmissionFileLink[];
     };
     status: 'pending' | 'approved' | 'rejected';
     order: number;

@@ -9,6 +9,7 @@ import { Send } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Avatar, AvatarImage, AvatarFallback } from '@/Components/ui/avatar';
 import ApprovalChainItem from '@/Components/ApprovalChainItem';
+import { FileLinksMenu } from '@/Components/FileLinksMenu';
 
 interface MySubmissionsListProps {
     submissions: PaginatedData<Submission>;
@@ -42,7 +43,10 @@ export default function MySubmissionsList({ submissions }: MySubmissionsListProp
                                         })}
                                     </p>
                                 </div>
-                                <SubmissionStatusBadge status={sub.status} className="shrink-0" />
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <FileLinksMenu files={sub.file_links} variant="icon" />
+                                    <SubmissionStatusBadge status={sub.status} className="shrink-0" />
+                                </div>
                             </div>
                             {/* Approval Progress */}
                             {sub.approvals.length > 0 && (
@@ -80,6 +84,7 @@ export default function MySubmissionsList({ submissions }: MySubmissionsListProp
                                 <th className="px-6 py-4">Date</th>
                                 <th className="px-6 py-4">Status</th>
                                 <th className="px-6 py-4">Approval Chain</th>
+                                <th className="px-6 py-4 text-right">Files</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -102,11 +107,14 @@ export default function MySubmissionsList({ submissions }: MySubmissionsListProp
                                             ))}
                                         </div>
                                     </td>
+                                    <td className="px-6 py-4 text-right">
+                                        <FileLinksMenu files={sub.file_links} variant="button" />
+                                    </td>
                                 </tr>
                             ))}
                             {submissions.data.length === 0 && (
                                 <tr>
-                                    <td colSpan={4} className="p-0">
+                                    <td colSpan={5} className="p-0">
                                         <EmptyState
                                             icon={Send}
                                             title="No submissions found"

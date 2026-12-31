@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Form;
+use App\Models\Submission;
 use App\Models\User;
 use App\Services\FormService;
+use App\Services\GoogleDriveService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\DB;
@@ -106,24 +108,36 @@ class FormController extends Controller
     /**
      * Display submissions for the specified form.
      */
-    public function submissions(\Illuminate\Http\Request $request, Form $form)
+    public function submissions(\Illuminate\Http\Request $request, Form $form, GoogleDriveService $googleDriveService)
     {
         $search = $request->input('search');
 
         $submissions = $form->submissions()
-            ->with(['user', 'approvals.user'])
+            ->with([
+                'user',
+                'approvals.user',
+                'values' => fn ($q) => $q->whereHas('field', fn ($f) => $f->where('type', 'file'))->with('field:id,label,type'),
+            ])
             ->when($search, function ($query) use ($search) {
-                $query->where(function ($q) use ($search) {
-                    $q->whereHas('user', function ($uq) use ($search) {
-                        $uq->where('name', 'like', "%{$search}%")
-                            ->orWhere('email', 'like', "%{$search}%");
+                $escaped = str_replace(['%', '_'], ['\\%', '\\_'], $search);
+                $query->where(function ($q) use ($escaped) {
+                    $q->whereHas('user', function ($uq) use ($escaped) {
+                        $uq->where('name', 'like', "%{$escaped}%")
+                            ->orWhere('email', 'like', "%{$escaped}%");
                     })
-                        ->orWhere('subject', 'like', "%{$search}%");
+                        ->orWhere('subject', 'like', "%{$escaped}%");
                 });
             })
             ->latest()
             ->paginate(10)
             ->withQueryString();
+
+        $submissions->getCollection()->transform(function (Submission $submission) use ($googleDriveService) {
+            $submission->setAttribute('file_links', $googleDriveService->extractFileLinks($submission));
+            $submission->unsetRelation('values');
+
+            return $submission;
+        });
 
         return Inertia::render('Admin/Forms/Submissions', [
             'form' => $form,
