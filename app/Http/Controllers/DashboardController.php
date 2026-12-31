@@ -7,7 +7,8 @@ use App\Models\Form;
 use App\Models\Submission;
 use App\Models\SubmissionApproval;
 use App\Models\User; // Import User
-use Illuminate\Http\Request;
+use App\Services\DashboardService;
+use App\Services\GoogleDriveService;
 use Inertia\Inertia;
 
 class DashboardController extends Controller
@@ -15,17 +16,18 @@ class DashboardController extends Controller
     /**
      * Display the user dashboard with stats and shortcuts.
      */
-    public function index(\App\Services\GoogleDriveService $googleDriveService)
+    public function index(GoogleDriveService $googleDriveService, DashboardService $dashboardService)
     {
         /** @var \App\Models\User $user */
         $user = auth()->user();
         $user->load('role');
 
-        $isSuperAdmin = $user->role && $user->role->key === 'superadmin';
+        $roleKey = $user->role?->key;
+        $isSuperAdmin = $roleKey === 'superadmin';
+        $isGlobalViewer = in_array($roleKey, ['superadmin', 'archiver'], true);
 
         $stats = [];
         $activities = [];
-        $storage = null;
 
         if ($isSuperAdmin) {
             // Super Admin Stats
@@ -33,7 +35,9 @@ class DashboardController extends Controller
                 'total_users' => User::count(),
                 'total_forms' => Form::count(),
                 'total_submissions' => Submission::count(),
-                'global_pending_approvals' => SubmissionApproval::where('status', 'pending')->count(),
+                'global_pending_approvals' => SubmissionApproval::where('status', 'pending')
+                    ->whereHas('submission', fn ($q) => $q->where('status', 'pending'))
+                    ->count(),
             ];
 
             // Global Recent Activities
@@ -41,11 +45,8 @@ class DashboardController extends Controller
                 ->latest()
                 ->take(10)
                 ->get();
-
-            // Storage Quota
-            $storage = $googleDriveService->getQuota();
         } else {
-            // Regular User Stats
+            // Regular User / Archiver Stats
             $stats = [
                 'pending_approvals' => SubmissionApproval::where('user_id', $user->id)
                     ->where('status', 'pending')
@@ -70,7 +71,10 @@ class DashboardController extends Controller
             'stats' => $stats,
             'activities' => $activities,
             'isSuperAdmin' => $isSuperAdmin,
-            'storage' => fn() => $isSuperAdmin ? $googleDriveService->getQuota() : null,
+            'isGlobalViewer' => $isGlobalViewer,
+            'storage' => Inertia::defer(fn () => $isSuperAdmin ? $googleDriveService->getQuota() : null),
+            'overdueApprovals' => Inertia::defer(fn () => $dashboardService->getOverdueApprovals($user, $isGlobalViewer)),
+            'approverAverages' => Inertia::defer(fn () => $dashboardService->getApproverAverageTimes($isGlobalViewer ? null : $user->id)),
         ]);
     }
 }

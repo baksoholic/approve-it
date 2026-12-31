@@ -19,6 +19,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/submissions/{submission}/edit', [\App\Http\Controllers\SubmissionController::class, 'edit'])->name('submissions.edit');
     Route::put('/submissions/{submission}', [\App\Http\Controllers\SubmissionController::class, 'update'])->name('submissions.update');
     Route::patch('/submissions/{submission}/status', [\App\Http\Controllers\SubmissionController::class, 'updateStatus'])->name('submissions.update-status');
+    Route::patch('/submissions/{submission}/approvals/{approval}/revert', [\App\Http\Controllers\SubmissionController::class, 'revertApproval'])->name('submissions.revert-approval');
     Route::get('/submissions/{submission}/view/{value}/{filename?}', [\App\Http\Controllers\SubmissionController::class, 'viewFile'])->name('submissions.view');
     Route::get('/submissions/{submission}/download/{value}', [\App\Http\Controllers\SubmissionController::class, 'downloadFile'])->name('submissions.download');
 

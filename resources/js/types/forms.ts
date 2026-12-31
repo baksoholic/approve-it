@@ -78,6 +78,7 @@ export interface Approval {
     note?: string;
     order: number;
     updated_at: string;
+    can_revert?: boolean;
 }
 
 export interface ActivityLog {

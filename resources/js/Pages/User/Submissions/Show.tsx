@@ -5,10 +5,10 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Badge } from '@/Components/ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/Components/ui/avatar';
 import { SubmissionStatusBadge } from '@/Components/SubmissionStatusBadge';
-import { CheckCircle2, XCircle, Clock, Activity, ArrowLeft, Check, X, AlertCircle, Archive, Undo } from 'lucide-react';
+import { CheckCircle2, XCircle, Clock, Activity, ArrowLeft, Check, X, AlertCircle, Archive, Undo, RotateCcw } from 'lucide-react';
 import { format, isValid } from 'date-fns';
 import { cn } from '@/lib/utils';
-import { SubmissionDetail } from '@/types/forms';
+import { SubmissionDetail, Approval } from '@/types/forms';
 import { QuestionRenderer } from '../Forms/Partials/QuestionRenderer';
 import { useState } from 'react';
 import { Button } from '@/Components/ui/button';
@@ -17,6 +17,7 @@ import { Label } from '@/Components/ui/label';
 import { Textarea } from '@/Components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/Components/ui/alert';
 import { RichTextEditor } from '@/Components/RichTextEditor';
+import { toast } from 'sonner';
 
 export default function Show({
     auth,
@@ -25,10 +26,17 @@ export default function Show({
     canEdit,
 }: PageProps<{ submission: SubmissionDetail; canApprove?: boolean; canEdit?: boolean }>) {
     const [actionType, setActionType] = useState<'approved' | 'rejected' | 'returned' | null>(null);
-    const { data, setData, patch, processing, reset, errors } = useForm({
+    const { data, setData, patch, processing, reset } = useForm({
         status: 'approved',
         note: '',
     });
+
+    const [revertTarget, setRevertTarget] = useState<Approval | null>(null);
+    const revertForm = useForm({
+        reason: '',
+    });
+
+    const revertLogs = submission.logs.filter((log) => log.action === 'reverted');
 
     // Check if current user is an active pending approver
     const myPendingApproval = canApprove
@@ -52,6 +60,40 @@ export default function Show({
         e.preventDefault();
         patch(route('submissions.update-status', submission.id), {
             onSuccess: () => closeDialog(),
+        });
+    };
+
+    const openRevertDialog = (approval: Approval) => {
+        setRevertTarget(approval);
+        revertForm.setData('reason', '');
+        revertForm.clearErrors();
+    };
+
+    const closeRevertDialog = () => {
+        setRevertTarget(null);
+        revertForm.reset();
+        revertForm.clearErrors();
+    };
+
+    const submitRevert = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!revertTarget) return;
+
+        if (revertForm.data.reason.trim().length < 3) {
+            toast.error('Alasan pembatalan wajib diisi (minimal 3 karakter).');
+            return;
+        }
+
+        revertForm.patch(route('submissions.revert-approval', [submission.id, revertTarget.id]), {
+            preserveScroll: true,
+            onSuccess: () => {
+                toast.success('Persetujuan berhasil dibatalkan.');
+                closeRevertDialog();
+            },
+            onError: (errs) => {
+                const msg = errs.reason || 'Gagal membatalkan persetujuan.';
+                toast.error(msg);
+            },
         });
     };
 
@@ -285,23 +327,39 @@ export default function Show({
                                                         Step {approval.order}
                                                     </span>
                                                 </div>
-                                                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                                                    <Badge variant="outline" className={cn(
-                                                        "text-[10px] sm:text-xs capitalize font-normal border-transparent",
-                                                        approval.status === 'approved' && "bg-success/15 text-success-text",
-                                                        approval.status === 'rejected' && "bg-destructive/15 text-destructive-text",
-                                                        approval.status === 'pending' && "bg-warning/15 text-warning-text"
-                                                    )}>
-                                                        {approval.status === 'approved' && <CheckCircle2 className="mr-1 h-2.5 w-2.5 sm:h-3 sm:w-3" />}
-                                                        {approval.status === 'rejected' && <XCircle className="mr-1 h-2.5 w-2.5 sm:h-3 sm:w-3" />}
-                                                        {approval.status === 'returned' && <Undo className="mr-1 h-2.5 w-2.5 sm:h-3 sm:w-3" />}
-                                                        {approval.status === 'pending' && <Clock className="mr-1 h-2.5 w-2.5 sm:h-3 sm:w-3" />}
-                                                        {approval.status}
-                                                    </Badge>
-                                                    {approval.status !== 'pending' && (
-                                                        <span className="text-[10px] sm:text-xs text-gray-400">
-                                                            {format(new Date(approval.updated_at), 'MMM d, yy')}
-                                                        </span>
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                                                        <Badge variant="outline" className={cn(
+                                                            "text-[10px] sm:text-xs capitalize font-normal border-transparent",
+                                                            approval.status === 'approved' && "bg-success/15 text-success-text",
+                                                            approval.status === 'rejected' && "bg-destructive/15 text-destructive-text",
+                                                            approval.status === 'returned' && "bg-amber-100 text-amber-800",
+                                                            approval.status === 'pending' && "bg-warning/15 text-warning-text"
+                                                        )}>
+                                                            {approval.status === 'approved' && <CheckCircle2 className="mr-1 h-2.5 w-2.5 sm:h-3 sm:w-3" />}
+                                                            {approval.status === 'rejected' && <XCircle className="mr-1 h-2.5 w-2.5 sm:h-3 sm:w-3" />}
+                                                            {approval.status === 'returned' && <Undo className="mr-1 h-2.5 w-2.5 sm:h-3 sm:w-3" />}
+                                                            {approval.status === 'pending' && <Clock className="mr-1 h-2.5 w-2.5 sm:h-3 sm:w-3" />}
+                                                            {approval.status}
+                                                        </Badge>
+                                                        {approval.status !== 'pending' && (
+                                                            <span className="text-[10px] sm:text-xs text-gray-400">
+                                                                {format(new Date(approval.updated_at), 'MMM d, yy')}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {approval.can_revert && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => openRevertDialog(approval)}
+                                                            className="h-6 px-2 text-[11px] text-amber-700 hover:text-amber-800 hover:bg-amber-50"
+                                                            title="Batalkan keputusan approval ini"
+                                                        >
+                                                            <RotateCcw className="h-3 w-3 mr-1" />
+                                                            Revert
+                                                        </Button>
                                                     )}
                                                 </div>
                                                 {approval.note && (
@@ -314,6 +372,38 @@ export default function Show({
                                         </div>
                                     ))}
                                 </div>
+
+                                {revertLogs.length > 0 && (
+                                    <div className="mt-4 pt-3 border-t border-amber-200/70 space-y-2">
+                                        <p className="text-xs font-semibold text-amber-800 flex items-center gap-1.5">
+                                            <RotateCcw className="h-3.5 w-3.5" />
+                                            Riwayat Pembatalan Approval ({revertLogs.length})
+                                        </p>
+                                        <div className="space-y-2">
+                                            {revertLogs.map((log) => {
+                                                const reasonSplit = log.description.split('Reason: ');
+                                                const summaryText = reasonSplit[0]?.trim();
+                                                const reasonText = reasonSplit.slice(1).join('Reason: ').trim();
+                                                return (
+                                                    <div key={log.id} className="rounded-md bg-amber-50/80 border border-amber-200/80 p-2.5 text-xs space-y-1">
+                                                        <div className="flex items-center justify-between gap-2 text-amber-900 font-medium">
+                                                            <span>{log.user?.name}</span>
+                                                            <span className="text-[10px] text-amber-700 font-normal">
+                                                                {format(new Date(log.created_at), 'MMM d, yy HH:mm')}
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-amber-800">{summaryText}</p>
+                                                        {reasonText && (
+                                                            <p className="text-amber-950 bg-white/80 rounded px-2 py-1 border border-amber-200/60">
+                                                                <span className="font-semibold">Alasan:</span> {reasonText}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
                             </CardContent>
                         </Card>
 
@@ -334,7 +424,8 @@ export default function Show({
                                             <span className={`absolute -left-[5px] top-1.5 h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full ring-2 sm:ring-4 ring-white ${log.action === 'created' ? 'bg-blue-500' :
                                                 log.action === 'approved' ? 'bg-green-500' :
                                                     log.action === 'rejected' ? 'bg-red-500' :
-                                                        'bg-gray-400'
+                                                        log.action === 'reverted' ? 'bg-amber-500' :
+                                                            'bg-gray-400'
                                                 }`} />
 
                                             <div className="flex flex-col gap-0.5 sm:gap-1">
@@ -346,6 +437,20 @@ export default function Show({
                                                 </p>
                                                 <div className="text-xs sm:text-sm text-gray-600 break-words">
                                                     {(() => {
+                                                        const reasonPrefix = "Reason: ";
+                                                        if (log.description.includes(reasonPrefix)) {
+                                                            const parts = log.description.split(reasonPrefix);
+                                                            return (
+                                                                <>
+                                                                    <span>{parts[0].trim()}</span>
+                                                                    <div className="mt-1 bg-amber-50 border border-amber-200/80 text-amber-950 p-1.5 sm:p-2 rounded text-xs">
+                                                                        <span className="font-semibold">Alasan: </span>
+                                                                        {parts.slice(1).join(reasonPrefix)}
+                                                                    </div>
+                                                                </>
+                                                            );
+                                                        }
+
                                                         const notePrefix = "Note: ";
                                                         if (log.description.includes(notePrefix) && (log.description.includes('<p>') || log.description.includes('<strong>'))) {
                                                             const parts = log.description.split(notePrefix);
@@ -366,6 +471,7 @@ export default function Show({
                                                     "w-fit text-[10px] px-1.5 py-0 h-4 mt-0.5 sm:mt-1 capitalize font-normal border-transparent",
                                                     log.action === 'approved' && "bg-success/15 text-success-text",
                                                     log.action === 'rejected' && "bg-destructive/15 text-destructive-text",
+                                                    log.action === 'reverted' && "bg-amber-100 text-amber-800",
                                                     log.action === 'created' && "bg-blue-50 text-blue-600"
                                                 )}>
                                                     {log.action}
@@ -419,6 +525,49 @@ export default function Show({
                                 className={actionType === 'approved' ? 'bg-primary hover:bg-primary/90' : (actionType === 'returned' ? 'bg-warning/20 text-warning-text border-warning/20 hover:bg-warning/30' : '')}
                             >
                                 Confirm {actionType === 'returned' ? 'Revision Request' : (actionType === 'approved' ? 'Approval' : 'Rejection')}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+            {/* Revert Approval Dialog */}
+            <Dialog open={!!revertTarget} onOpenChange={(open) => !open && closeRevertDialog()}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Batalkan Keputusan Approval (Revert)</DialogTitle>
+                        <DialogDescription>
+                            Status approval Step {revertTarget?.order} ({revertTarget?.user.name}) akan dikembalikan ke{' '}
+                            <strong>Pending</strong>. Alasan pembatalan wajib diisi dan akan tersimpan permanen di Audit Trail.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={submitRevert} className="space-y-4 py-2">
+                        <div className="space-y-2">
+                            <Label htmlFor="revert-reason">Alasan Pembatalan (Wajib)</Label>
+                            <Textarea
+                                id="revert-reason"
+                                value={revertForm.data.reason}
+                                onChange={(e) => revertForm.setData('reason', e.target.value)}
+                                placeholder="Tuliskan alasan pembatalan persetujuan..."
+                                className="min-h-[100px] focus-visible:ring-amber-500 focus-visible:border-amber-500"
+                                required
+                            />
+                            {revertForm.errors.reason && (
+                                <p className="text-xs text-destructive">{revertForm.errors.reason}</p>
+                            )}
+                        </div>
+
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={closeRevertDialog}>
+                                Batal
+                            </Button>
+                            <Button
+                                type="submit"
+                                disabled={revertForm.processing}
+                                className="bg-amber-600 hover:bg-amber-700 text-white"
+                            >
+                                <RotateCcw className="h-4 w-4 mr-1.5" />
+                                Konfirmasi Revert Approval
                             </Button>
                         </DialogFooter>
                     </form>

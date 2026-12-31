@@ -5,7 +5,10 @@ namespace App\Services;
 use App\Models\ActivityLog;
 use App\Models\Form;
 use App\Models\Submission;
+use App\Models\SubmissionApproval;
+use App\Models\User;
 use App\Notifications\NewSubmissionCreated;
+use App\Notifications\SubmissionStatusUpdated;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -383,5 +386,79 @@ class SubmissionService
         }
 
         $this->logActivity($action, $description, $submission);
+    }
+
+    /**
+     * Determine whether a user is allowed to revert a specific approval decision.
+     *
+     * @return array{allowed: bool, reason: ?string}
+     */
+    public function canRevertApproval(User $user, Submission $submission, SubmissionApproval $approval): array
+    {
+        if ($approval->submission_id !== $submission->id) {
+            return ['allowed' => false, 'reason' => 'Approval record does not belong to this submission.'];
+        }
+
+        if ($submission->archived_at !== null) {
+            return ['allowed' => false, 'reason' => 'Cannot revert approval on an archived submission.'];
+        }
+
+        if ($approval->status === 'pending') {
+            return ['allowed' => false, 'reason' => 'This approval is still pending and has not been decided yet.'];
+        }
+
+        $isOwnerApprover = (int) $approval->user_id === (int) $user->id;
+        $isSuperAdmin = $user->role?->key === 'superadmin';
+
+        if (! $isOwnerApprover && ! $isSuperAdmin) {
+            return ['allowed' => false, 'reason' => 'You are not authorized to revert this approval.'];
+        }
+
+        if ($submission->form?->approval_type === 'sequential') {
+            $laterProcessedExists = $submission->approvals()
+                ->where('order', '>', $approval->order)
+                ->where('status', '!=', 'pending')
+                ->exists();
+
+            if ($laterProcessedExists) {
+                return ['allowed' => false, 'reason' => 'Subsequent approval step has already been processed and must be reverted first.'];
+            }
+        }
+
+        return ['allowed' => true, 'reason' => null];
+    }
+
+    /**
+     * Revert an approval decision back to pending and record an immutable audit log with the reason.
+     */
+    public function revertApproval(Submission $submission, SubmissionApproval $approval, User $actor, string $reason): void
+    {
+        $cleanReason = trim($reason);
+
+        DB::transaction(function () use ($submission, $approval, $actor, $cleanReason) {
+            $lockedSubmission = Submission::whereKey($submission->id)->lockForUpdate()->firstOrFail();
+            $lockedApproval = SubmissionApproval::whereKey($approval->id)->with('user')->lockForUpdate()->firstOrFail();
+
+            $previousStatus = $lockedApproval->status;
+            $approverName = $lockedApproval->user?->name ?? 'Approver';
+
+            $lockedApproval->update([
+                'status' => 'pending',
+                'note' => null,
+            ]);
+
+            $submissionUpdate = ['status' => 'pending'];
+            if ($lockedSubmission->form?->approval_type === 'sequential') {
+                $submissionUpdate['current_step'] = $lockedApproval->order;
+            }
+            $lockedSubmission->update($submissionUpdate);
+
+            $description = "Approval by {$approverName} (Step {$lockedApproval->order}, previously {$previousStatus}) was reverted by {$actor->name}. Reason: {$cleanReason}";
+            $this->logActivity('reverted', $description, $lockedSubmission);
+
+            if ($lockedSubmission->user) {
+                Notification::send($lockedSubmission->user, new SubmissionStatusUpdated($lockedSubmission, $actor, 'reverted'));
+            }
+        });
     }
 }

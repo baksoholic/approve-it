@@ -318,6 +318,28 @@ class SubmissionController extends Controller
     }
 
     /**
+     * Revert an approved/decided approval step back to pending with a required reason.
+     */
+    public function revertApproval(Request $request, Submission $submission, SubmissionApproval $approval)
+    {
+        $validated = $request->validate([
+            'reason' => 'required|string|min:3|max:1000',
+        ]);
+
+        $submission->load('form');
+        $user = auth()->user();
+
+        $check = $this->submissionService->canRevertApproval($user, $submission, $approval);
+        if (! $check['allowed']) {
+            return back()->with('error', $check['reason'] ?? 'Cannot revert this approval.');
+        }
+
+        $this->submissionService->revertApproval($submission, $approval, $user, $validated['reason']);
+
+        return back()->with('success', 'Approval decision has been reverted.');
+    }
+
+    /**
      * Display the specified submission.
      */
     public function show(Submission $submission)
@@ -326,6 +348,12 @@ class SubmissionController extends Controller
         Gate::authorize('view', $submission);
 
         $submission->load(['form.fields', 'values', 'approvals.user', 'user', 'logs.user']);
+
+        $currentUser = auth()->user();
+        foreach ($submission->approvals as $approval) {
+            $check = $this->submissionService->canRevertApproval($currentUser, $submission, $approval);
+            $approval->setAttribute('can_revert', $check['allowed']);
+        }
 
         // Check if current user uses 'view' or 'approve' rights
         // Policy handles this.
