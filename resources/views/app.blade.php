@@ -5,7 +5,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
-    <title inertia>{{ config('app.name', 'Laravel') }}</title>
+    @php
+        $configuredAppName = config('app.name');
+        $displayAppName = (!$configuredAppName || in_array($configuredAppName, ['Laravel', 'ApproveIt'], true))
+            ? 'THI-Approval System'
+            : $configuredAppName;
+    @endphp
+    <title inertia>{{ $displayAppName }}</title>
 
     <!-- DNS Prefetch for external resources -->
     <link rel="dns-prefetch" href="https://fonts.bunny.net">

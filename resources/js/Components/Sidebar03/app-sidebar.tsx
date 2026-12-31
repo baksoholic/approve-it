@@ -122,7 +122,7 @@ const teams = [
 
 import { NavUser } from "./nav-user";
 
-import { usePage } from "@inertiajs/react";
+import { Link, usePage } from "@inertiajs/react";
 import { formatDistanceToNow } from 'date-fns'; // Check if available, otherwise simple implementation
 
 // TypeScript interfaces for notification data
@@ -205,9 +205,19 @@ export function DashboardSidebar({ user }: { user: any }) {
             : "flex-row items-center justify-between"
         )}
       >
-        <a href="#" className="flex items-center gap-2">
-          <img src="/img/logo/logo-thi.svg" alt="App Logo" className={cn("object-contain", isCollapsed ? "h-8 w-8" : "h-8")} />
-        </a>
+        <Link href={route('dashboard')} className="flex items-center gap-2.5 min-w-0">
+          <img src="/img/logo/logo-thi.svg" alt="THI-Approval System" className={cn("object-contain shrink-0", isCollapsed ? "h-8 w-8" : "h-8 w-auto")} />
+          {!isCollapsed && (
+            <div className="min-w-0 leading-tight">
+              <span className="block truncate text-sm font-bold tracking-tight text-primary">
+                THI-Approval
+              </span>
+              <span className="block truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                System
+              </span>
+            </div>
+          )}
+        </Link>
 
         <div
           className={cn(

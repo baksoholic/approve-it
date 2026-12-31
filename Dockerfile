@@ -9,7 +9,7 @@ RUN pnpm install --frozen-lockfile
 
 COPY . .
 
-ARG VITE_APP_NAME=ApproveIt
+ARG VITE_APP_NAME="THI-Approval System"
 ARG VITE_APP_URL=""
 ARG VITE_REVERB_APP_KEY=local-key
 ARG VITE_REVERB_HOST=localhost
