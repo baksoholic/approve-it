@@ -32,8 +32,11 @@ import { Logo } from "./logo";
 export interface Route {
   id: string;
   title: string;
+  section?: string;
   icon: React.ReactNode;
   link: string;
+  badgeKey?: 'pending_approvals' | 'pending_processing';
+  badgeUrgent?: boolean;
   allowedRoles?: string[]; // Replacement for 'restricted'
   activeRoutes?: string[]; // Additional routes that should mark this menu as active
 }
@@ -69,33 +72,42 @@ export const dashboardRoutes: Route[] = [
   {
     id: "dashboard",
     title: "Dashboard",
+    section: "Menu Utama",
     icon: <Home className="size-4" />,
     link: route('dashboard'),
   },
   {
     id: "user-forms",
-    title: "Forms",
+    title: "Forms & Approvals",
+    section: "Menu Utama",
     icon: <FileText className="size-4" />,
     link: route('user.forms.index'),
+    badgeKey: 'pending_approvals',
+    badgeUrgent: true,
     activeRoutes: [route('admin.forms.index')], // Also active when on Manage Forms page
   },
   {
     id: "processing",
     title: "Processing Queue",
+    section: "Administrasi",
     icon: <ClipboardCheck className="size-4" />,
     link: route('admin.processing.index'),
+    badgeKey: 'pending_processing',
+    badgeUrgent: true,
     allowedRoles: ['superadmin', 'processor'],
   },
   {
     id: "archives",
     title: "Document Archives",
-    icon: <Package2 className="size-4" />, // Placeholder, will swap with Archive icon if imported
+    section: "Administrasi",
+    icon: <Package2 className="size-4" />,
     link: route('admin.archives.index'),
     allowedRoles: ['superadmin', 'archiver'],
   },
   {
     id: "users",
     title: "Manage Users",
+    section: "Administrasi",
     icon: <Users className="size-4" />,
     link: route('admin.users.index'),
     allowedRoles: ['superadmin'],
@@ -206,10 +218,13 @@ export function DashboardSidebar({ user }: { user: any }) {
           <NotificationsPopover notifications={notifications} />
         </div>
       </SidebarHeader>
-      <SidebarContent className="gap-4 px-2 py-4">
-        <DashboardNavigation routes={dashboardRoutes.filter(route =>
-          !route.allowedRoles || (user?.role?.key && route.allowedRoles.includes(user.role.key))
-        )} />
+      <SidebarContent className="gap-4 px-2.5 py-4">
+        <DashboardNavigation
+          badges={auth?.badges}
+          routes={dashboardRoutes.filter(route =>
+            !route.allowedRoles || (user?.role?.key && route.allowedRoles.includes(user.role.key))
+          )}
+        />
       </SidebarContent>
       <SidebarFooter className="px-2">
         <NavUser user={user} />

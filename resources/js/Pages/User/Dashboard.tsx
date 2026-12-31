@@ -132,8 +132,9 @@ export default function Dashboard({
             value: stats.pending_approvals || 0,
             description: "Documents waiting for your review",
             icon: Clock,
-            className: "text-warning",
-            bgClassName: "bg-warning/10",
+            className: "text-amber-600",
+            bgClassName: "bg-amber-50",
+            topBarClass: "from-amber-400 to-orange-500",
         },
         {
             title: "My Active Requests",
@@ -142,22 +143,25 @@ export default function Dashboard({
             icon: Activity,
             className: "text-primary",
             bgClassName: "bg-primary/10",
+            topBarClass: "from-primary to-emerald-500",
         },
         {
             title: "Approved Requests",
             value: stats.my_approved_submissions || 0,
             description: "Your completed submissions",
             icon: CheckCircle2,
-            className: "text-success",
-            bgClassName: "bg-success/10",
+            className: "text-emerald-600",
+            bgClassName: "bg-emerald-50",
+            topBarClass: "from-emerald-500 to-teal-500",
         },
         {
             title: "Total Requests",
             value: stats.my_total_submissions || 0,
             description: "All time submissions",
             icon: FileText,
-            className: "text-info",
-            bgClassName: "bg-info/10",
+            className: "text-secondary",
+            bgClassName: "bg-secondary/10",
+            topBarClass: "from-secondary to-amber-500",
         },
     ];
 
@@ -168,32 +172,36 @@ export default function Dashboard({
             value: stats.total_users || 0,
             description: "Total registered users",
             icon: Users,
-            className: "text-blue-600",
-            bgClassName: "bg-blue-50",
+            className: "text-primary",
+            bgClassName: "bg-primary/10",
+            topBarClass: "from-primary to-emerald-500",
         },
         {
             title: "Forms",
             value: stats.total_forms || 0,
             description: "Active templates",
             icon: Layout,
-            className: "text-indigo-600",
-            bgClassName: "bg-indigo-50",
+            className: "text-secondary",
+            bgClassName: "bg-secondary/10",
+            topBarClass: "from-secondary to-amber-500",
         },
         {
             title: "Total Submissions",
             value: stats.total_submissions || 0,
             description: "All time records",
             icon: FileStack,
-            className: "text-purple-600",
-            bgClassName: "bg-purple-50",
+            className: "text-emerald-600",
+            bgClassName: "bg-emerald-50",
+            topBarClass: "from-emerald-500 to-teal-500",
         },
         {
             title: "Pending Reviews",
             value: stats.global_pending_approvals || 0,
             description: "Global waiting approval",
             icon: Clock,
-            className: "text-orange-600",
-            bgClassName: "bg-orange-50",
+            className: "text-amber-600",
+            bgClassName: "bg-amber-50",
+            topBarClass: "from-amber-400 to-orange-500",
         },
     ];
 
@@ -231,22 +239,27 @@ export default function Dashboard({
                     <div className="-mx-4 sm:mx-0">
                         <div className="flex gap-3 overflow-x-auto px-4 sm:px-0 pb-2 sm:pb-0 snap-x snap-mandatory sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-4 lg:gap-6 sm:overflow-visible scrollbar-hide [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
                             {displayStats.map((stat, index) => (
-                                <Card key={index} className="border-slate-200 shadow-sm hover:shadow-md transition-shadow min-w-[calc(100%-2rem)] sm:min-w-0 snap-center shrink-0 sm:shrink relative overflow-hidden">
+                                <Card
+                                    key={index}
+                                    className="border-slate-200/80 bg-white shadow-sm hover-lift min-w-[calc(100%-2rem)] sm:min-w-0 snap-center shrink-0 sm:shrink relative overflow-hidden"
+                                >
+                                    {/* Top 3px brand accent bar */}
+                                    <div className={cn("absolute top-0 left-0 right-0 h-1 bg-gradient-to-r", stat.topBarClass)} />
                                     {/* Background icon for mobile */}
                                     <div className={`absolute -right-4 -bottom-4 sm:hidden ${stat.className} opacity-10`}>
                                         <stat.icon className="h-28 w-28" />
                                     </div>
-                                    <CardHeader className="flex flex-row items-center justify-between pb-1.5 sm:pb-2 space-y-0 p-4 sm:p-4 lg:p-6 relative z-10">
+                                    <CardHeader className="flex flex-row items-center justify-between pb-1.5 sm:pb-2 space-y-0 p-4 pt-5 sm:p-4 sm:pt-5 lg:p-6 lg:pt-6 relative z-10">
                                         <CardTitle className="text-sm sm:text-sm font-medium text-muted-foreground">
                                             {stat.title}
                                         </CardTitle>
                                         {/* Icon only visible on desktop */}
-                                        <div className={`hidden sm:flex h-8 w-8 rounded-lg items-center justify-center ${stat.bgClassName} ${stat.className}`}>
+                                        <div className={`hidden sm:flex h-9 w-9 rounded-xl items-center justify-center ${stat.bgClassName} ${stat.className}`}>
                                             <stat.icon className="h-4 w-4" />
                                         </div>
                                     </CardHeader>
                                     <CardContent className="p-4 pb-6 pt-0 sm:p-4 sm:pt-0 lg:p-6 lg:pt-0 relative z-10">
-                                        <div className="text-3xl sm:text-xl lg:text-2xl font-bold">{stat.value}</div>
+                                        <div className="text-3xl sm:text-xl lg:text-2xl font-bold tracking-tight text-slate-900">{stat.value}</div>
                                         <p className="text-sm sm:text-xs text-muted-foreground mt-2 sm:mt-1 line-clamp-1">{stat.description}</p>
                                     </CardContent>
                                 </Card>
@@ -354,57 +367,83 @@ export default function Dashboard({
                                 </Card>
                             ) : (
                                 // Regular User Shortcuts
-                                <Card>
+                                <Card className="border-slate-200/80 shadow-sm">
                                     <CardHeader>
                                         <CardTitle>Quick Actions</CardTitle>
-                                        <CardDescription>Common tasks you might want to perform.</CardDescription>
+                                        <CardDescription>Akses cepat menu pengajuan dan persetujuan Anda.</CardDescription>
                                     </CardHeader>
-                                    <CardContent className="grid gap-4">
-                                        <Link href={route('user.forms.index', { tab: 'forms' })} className="flex items-center justify-between p-4 rounded-lg border hover:bg-slate-50 transition-colors group">
-                                            <div className="flex items-center gap-4">
-                                                <div className="h-10 w-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                                    <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <Link href={route('user.forms.index', { tab: 'forms' })} className="flex items-center justify-between p-4 rounded-xl border border-primary/20 bg-primary/5 hover:bg-primary/10 transition-all group">
+                                            <div className="flex items-center gap-3.5 min-w-0">
+                                                <div className="h-10 w-10 rounded-xl bg-primary text-white flex items-center justify-center shrink-0 shadow-sm">
                                                     <Plus className="h-5 w-5" />
                                                 </div>
-                                                <div>
-                                                    <h4 className="font-medium">Create New Request</h4>
-                                                    <p className="text-sm text-muted-foreground">Browse available forms and submit</p>
+                                                <div className="min-w-0">
+                                                    <h4 className="font-semibold text-sm text-slate-900 truncate">Buat Pengajuan</h4>
+                                                    <p className="text-xs text-muted-foreground truncate">Pilih form yang tersedia</p>
                                                 </div>
                                             </div>
-                                            <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
+                                            <ChevronRight className="h-4 w-4 text-primary/70 group-hover:translate-x-0.5 transition-transform shrink-0" />
                                         </Link>
 
-                                        <Link href={route('user.forms.index', { tab: 'approvals' })} className="flex items-center justify-between p-4 rounded-lg border hover:bg-slate-50 transition-colors group">
-                                            <div className="flex items-center gap-4">
-                                                <div className="h-10 w-10 rounded-lg bg-warning/10 text-warning flex items-center justify-center">
+                                        <Link href={route('user.forms.index', { tab: 'approvals' })} className="flex items-center justify-between p-4 rounded-xl border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 transition-all group">
+                                            <div className="flex items-center gap-3.5 min-w-0">
+                                                <div className="h-10 w-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
                                                     <CheckCircle2 className="h-5 w-5" />
                                                 </div>
-                                                <div>
-                                                    <h4 className="font-medium">Review Pending Approvals</h4>
-                                                    <p className="text-sm text-muted-foreground">Check documents waiting for you</p>
+                                                <div className="min-w-0">
+                                                    <h4 className="font-semibold text-sm text-slate-900 truncate">Antrean Approval</h4>
+                                                    <p className="text-xs text-muted-foreground truncate">Dokumen menunggu review</p>
                                                 </div>
                                             </div>
-                                            <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
+                                            <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-amber-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                                        </Link>
+
+                                        <Link href={route('user.forms.index', { tab: 'my-submissions' })} className="flex items-center justify-between p-4 rounded-xl border border-slate-200 hover:border-primary/30 hover:bg-slate-50 transition-all group">
+                                            <div className="flex items-center gap-3.5 min-w-0">
+                                                <div className="h-10 w-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                                                    <FileText className="h-5 w-5" />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <h4 className="font-semibold text-sm text-slate-900 truncate">Pengajuan Saya</h4>
+                                                    <p className="text-xs text-muted-foreground truncate">Lacak progres pengajuan</p>
+                                                </div>
+                                            </div>
+                                            <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0" />
+                                        </Link>
+
+                                        <Link href={route('user.forms.index', { tab: 'history' })} className="flex items-center justify-between p-4 rounded-xl border border-slate-200 hover:border-primary/30 hover:bg-slate-50 transition-all group">
+                                            <div className="flex items-center gap-3.5 min-w-0">
+                                                <div className="h-10 w-10 rounded-xl bg-secondary/15 text-secondary flex items-center justify-center shrink-0">
+                                                    <Clock className="h-5 w-5" />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <h4 className="font-semibold text-sm text-slate-900 truncate">Riwayat Approval</h4>
+                                                    <p className="text-xs text-muted-foreground truncate">Arsip keputusan Anda</p>
+                                                </div>
+                                            </div>
+                                            <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0" />
                                         </Link>
 
                                         {isProcessor && (
-                                            <Link href={route('admin.processing.index')} className="flex items-center justify-between p-4 rounded-lg border border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50 transition-colors group">
-                                                <div className="flex items-center gap-4">
-                                                    <div className="h-10 w-10 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                                            <Link href={route('admin.processing.index')} className="sm:col-span-2 flex items-center justify-between p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 hover:bg-emerald-50 transition-all group">
+                                                <div className="flex items-center gap-3.5 min-w-0">
+                                                    <div className="h-10 w-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
                                                         <ClipboardCheck className="h-5 w-5" />
                                                     </div>
-                                                    <div>
+                                                    <div className="min-w-0">
                                                         <div className="flex items-center gap-2">
-                                                            <h4 className="font-medium text-emerald-950">Processing Queue</h4>
+                                                            <h4 className="font-semibold text-sm text-emerald-950">Processing Queue</h4>
                                                             {(stats.pending_processing || 0) > 0 && (
                                                                 <Badge className="bg-emerald-600 text-white text-[10px]">
                                                                     {stats.pending_processing} menunggu
                                                                 </Badge>
                                                             )}
                                                         </div>
-                                                        <p className="text-sm text-muted-foreground">Proses dokumen yang sudah disetujui pejabat</p>
+                                                        <p className="text-xs text-muted-foreground">Proses dokumen yang sudah disetujui pejabat</p>
                                                     </div>
                                                 </div>
-                                                <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-emerald-700 transition-colors" />
+                                                <ChevronRight className="h-4 w-4 text-emerald-700 group-hover:translate-x-0.5 transition-transform shrink-0" />
                                             </Link>
                                         )}
                                     </CardContent>

@@ -46,9 +46,9 @@ export default function Authenticated({
     const mainContent = (
         <>
             {header !== false && (
-                <header className={cn("sticky top-0 z-50 flex h-16 shrink-0 items-center gap-2 border-b bg-white px-4")}>
-                    {showSidebar && <SidebarTrigger className="-ml-1 hidden md:flex" />}
-                    {showSidebar && <div className="w-px h-6 bg-gray-200 mx-2 hidden md:block" />}
+                <header className={cn("sticky top-0 z-50 flex h-16 shrink-0 items-center gap-2 border-b border-slate-200/80 bg-white/85 backdrop-blur-md px-4 shadow-sm")}>
+                    {showSidebar && <SidebarTrigger className="-ml-1 hidden md:flex text-slate-600 hover:text-primary" />}
+                    {showSidebar && <div className="w-px h-6 bg-slate-200 mx-2 hidden md:block" />}
                     {header && typeof header !== 'boolean' && (
                         <div className="flex-1">
                             {header}
@@ -58,10 +58,10 @@ export default function Authenticated({
             )}
 
             <main className={cn(
-                "flex-1",
+                "flex-1 bg-slate-50/60",
                 contentScrollable ? "overflow-y-auto" : "overflow-hidden",
                 noPadding ? "" : "p-4 sm:p-6",
-                "pb-20 md:pb-4" // Extra padding bottom on mobile for bottom nav
+                "pb-20 md:pb-6" // Extra padding bottom on mobile for bottom nav
             )}>
                 {children}
             </main>

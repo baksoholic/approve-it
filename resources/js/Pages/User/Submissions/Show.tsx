@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Badge } from '@/Components/ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/Components/ui/avatar';
 import { SubmissionStatusBadge } from '@/Components/SubmissionStatusBadge';
-import { CheckCircle2, XCircle, Clock, Activity, ArrowLeft, Check, X, AlertCircle, Archive, Undo, RotateCcw, ClipboardCheck } from 'lucide-react';
+import { CheckCircle2, XCircle, Clock, Activity, ArrowLeft, Check, X, AlertCircle, Archive, Undo, RotateCcw, ClipboardCheck, Send, Flag } from 'lucide-react';
 import { format, isValid } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { SubmissionDetail, Approval } from '@/types/forms';
@@ -44,6 +44,92 @@ export default function Show({
     });
 
     const revertLogs = submission.logs.filter((log) => log.action === 'reverted');
+
+    // Build horizontal approval stepper nodes
+    type StepVisualStatus = 'completed' | 'active' | 'returned' | 'rejected' | 'waiting';
+    const flowNodes: {
+        key: string;
+        label: string;
+        person: string;
+        status: StepVisualStatus;
+        kind: 'submit' | 'approval' | 'process' | 'done';
+    }[] = (() => {
+        const nodes: {
+            key: string;
+            label: string;
+            person: string;
+            status: StepVisualStatus;
+            kind: 'submit' | 'approval' | 'process' | 'done';
+        }[] = [
+            {
+                key: 'submitted',
+                label: 'Diajukan',
+                person: submission.user.name,
+                status: submission.status === 'returned' ? 'returned' : 'completed',
+                kind: 'submit',
+            },
+        ];
+
+        const orderedApprovals = [...submission.approvals].sort((a, b) => a.order - b.order);
+        const isParallel = submission.form.approval_type === 'parallel';
+
+        orderedApprovals.forEach((app) => {
+            let stepStatus: StepVisualStatus = 'waiting';
+            if (app.status === 'approved') {
+                stepStatus = 'completed';
+            } else if (app.status === 'rejected') {
+                stepStatus = 'rejected';
+            } else if (app.status === 'returned') {
+                stepStatus = 'returned';
+            } else if (submission.status === 'pending') {
+                if (isParallel || app.order === submission.current_step) {
+                    stepStatus = 'active';
+                }
+            }
+
+            nodes.push({
+                key: `approval-${app.id}`,
+                label: `Approval ${app.order}`,
+                person: app.user.name,
+                status: stepStatus,
+                kind: 'approval',
+            });
+        });
+
+        const hasProcessor = Boolean(submission.form.processor || submission.processing_status);
+        if (hasProcessor) {
+            let procStatus: StepVisualStatus = 'waiting';
+            if (submission.processing_status === 'completed') {
+                procStatus = 'completed';
+            } else if (submission.processing_status === 'returned') {
+                procStatus = 'returned';
+            } else if (submission.status === 'approved' && submission.processing_status === 'pending') {
+                procStatus = 'active';
+            }
+
+            nodes.push({
+                key: 'processor',
+                label: 'Admin Proses',
+                person: submission.processor?.name || submission.form.processor?.name || 'Processor',
+                status: procStatus,
+                kind: 'process',
+            });
+        }
+
+        const isFullyDone =
+            submission.status === 'approved' &&
+            (!hasProcessor || submission.processing_status === 'completed');
+
+        nodes.push({
+            key: 'final',
+            label: 'Selesai',
+            person: isFullyDone ? 'Selesai' : submission.status === 'rejected' ? 'Ditolak' : 'Menunggu',
+            status: isFullyDone ? 'completed' : submission.status === 'rejected' ? 'rejected' : 'waiting',
+            kind: 'done',
+        });
+
+        return nodes;
+    })();
 
     // Check if current user is an active pending approver
     const myPendingApproval = canApprove
@@ -182,10 +268,89 @@ export default function Show({
 
             <div className="py-4 sm:py-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4 sm:space-y-6">
 
+                {/* Horizontal Approval Progress Stepper */}
+                <Card className="border-slate-200/80 shadow-sm bg-white overflow-hidden">
+                    <CardContent className="p-4 sm:p-6">
+                        <div className="flex items-center justify-between gap-2 mb-4">
+                            <div className="flex items-center gap-2 min-w-0">
+                                <span className="h-2.5 w-2.5 rounded-full bg-primary shrink-0" />
+                                <h3 className="text-sm sm:text-base font-semibold text-slate-900 truncate">
+                                    Alur Persetujuan ({submission.form.approval_type === 'parallel' ? 'Paralel' : 'Berurutan'})
+                                </h3>
+                            </div>
+                            <SubmissionStatusBadge status={submission.status} className="shrink-0" />
+                        </div>
+
+                        <div className="overflow-x-auto pb-2">
+                            <div className="relative flex items-start justify-between min-w-[540px] px-2 pt-1">
+                                {/* Connecting baseline */}
+                                <div className="absolute top-6 left-10 right-10 h-0.5 bg-slate-200 rounded-full" />
+
+                                {flowNodes.map((node) => {
+                                    const circleClass =
+                                        node.status === 'completed'
+                                            ? 'bg-gradient-to-br from-primary to-emerald-500 border-primary text-white shadow-sm'
+                                            : node.status === 'active'
+                                                ? 'bg-gradient-to-br from-primary to-secondary border-primary text-white pulse-step-ring'
+                                                : node.status === 'returned'
+                                                    ? 'bg-amber-50 border-amber-400 text-amber-700'
+                                                    : node.status === 'rejected'
+                                                        ? 'bg-red-50 border-red-400 text-red-700'
+                                                        : 'bg-white border-slate-200 text-slate-400';
+
+                                    const labelClass =
+                                        node.status === 'completed'
+                                            ? 'text-primary font-semibold'
+                                            : node.status === 'active'
+                                                ? 'text-slate-900 font-semibold'
+                                                : node.status === 'returned'
+                                                    ? 'text-amber-700 font-semibold'
+                                                    : node.status === 'rejected'
+                                                        ? 'text-red-700 font-semibold'
+                                                        : 'text-slate-400 font-medium';
+
+                                    return (
+                                        <div key={node.key} className="relative z-10 flex flex-col items-center text-center flex-1 px-2">
+                                            <div className={cn(
+                                                "h-11 w-11 rounded-full border-2 flex items-center justify-center transition-all",
+                                                circleClass
+                                            )}>
+                                                {node.status === 'completed' ? (
+                                                    <Check className="h-5 w-5" />
+                                                ) : node.status === 'rejected' ? (
+                                                    <X className="h-5 w-5" />
+                                                ) : node.status === 'returned' ? (
+                                                    <Undo className="h-4 w-4" />
+                                                ) : node.status === 'active' ? (
+                                                    <Clock className="h-5 w-5" />
+                                                ) : node.kind === 'submit' ? (
+                                                    <Send className="h-4 w-4" />
+                                                ) : node.kind === 'process' ? (
+                                                    <ClipboardCheck className="h-4 w-4" />
+                                                ) : node.kind === 'done' ? (
+                                                    <Flag className="h-4 w-4" />
+                                                ) : (
+                                                    <Clock className="h-4 w-4" />
+                                                )}
+                                            </div>
+                                            <span className={cn("mt-2 text-xs leading-tight", labelClass)}>
+                                                {node.label}
+                                            </span>
+                                            <span className="mt-0.5 text-[11px] text-slate-500 max-w-[120px] truncate" title={node.person}>
+                                                {node.person}
+                                            </span>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    </CardContent>
+                </Card>
+
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
                     {/* --- LEFT: Submission Details --- */}
                     <div className="md:col-span-2 space-y-4 sm:space-y-6 min-w-0">
-                        <Card className="border-none shadow-sm bg-white">
+                        <Card className="border-slate-200/80 shadow-sm bg-white">
                             <CardHeader className="p-4 sm:p-6">
                                 <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 sm:gap-4">
                                     <div className="min-w-0 flex-1">

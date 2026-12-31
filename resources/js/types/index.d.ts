@@ -20,6 +20,10 @@ export type PageProps<
 > = T & {
     auth: {
         user: User;
+        badges?: {
+            pending_approvals: number;
+            pending_processing: number;
+        };
     };
     flash: {
         success?: string;

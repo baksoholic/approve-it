@@ -17,14 +17,16 @@ import {
 import { cn } from "@/lib/utils";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { Link, usePage } from "@inertiajs/react";
-import type React from "react";
-import { useState } from "react";
+import React, { useState } from "react";
 
 export type Route = {
   id: string;
   title: string;
+  section?: string;
   icon?: React.ReactNode;
   link: string;
+  badgeKey?: 'pending_approvals' | 'pending_processing';
+  badgeUrgent?: boolean;
   activeRoutes?: string[]; // Additional routes that should mark this menu as active
   subs?: {
     title: string;
@@ -33,7 +35,16 @@ export type Route = {
   }[];
 };
 
-export default function DashboardNavigation({ routes }: { routes: Route[] }) {
+export default function DashboardNavigation({
+  routes,
+  badges,
+}: {
+  routes: Route[];
+  badges?: {
+    pending_approvals?: number;
+    pending_processing?: number;
+  };
+}) {
   const { state } = useSidebar();
   const { url } = usePage();
   const isCollapsed = state === "collapsed";
@@ -67,104 +78,122 @@ export default function DashboardNavigation({ routes }: { routes: Route[] }) {
   };
 
   return (
-    <SidebarMenu>
-      {routes.map((route) => {
+    <SidebarMenu className="space-y-1">
+      {routes.map((route, index) => {
         const isChildActive = route.subs?.some(sub => isLinkActive(sub.link));
         const isOpen = !isCollapsed && (openCollapsible === route.id || isChildActive);
         const hasSubRoutes = !!route.subs?.length;
-
-        // Auto-open if child is active and we haven't explicitly closed it (simplified logic: just force open if child active for now, or sync state)
-        // Better: Initialize openCollapsible based on active route?
-        // For now, let's just make sure "isOpen" reflects active child if not controlled.
-        // Actually, just let the user control it, but highlight the child.
-        // Wait, "isOpen" definition in original code: const isOpen = !isCollapsed && openCollapsible === route.id;
-
-        // Let's stick to original isOpen logic for now to avoid breaking collapse behavior, unless requested.
-        // But the user usually expects the parent to be open if child is active.
-
-        // Updating isOpen logic to include active child state:
         const effectivelyOpen = isOpen || (!!isChildActive && !isCollapsed);
+        const isActive = isLinkActive(route.link, route.activeRoutes);
+        const badgeCount = route.badgeKey ? (badges?.[route.badgeKey] || 0) : 0;
+        const showSectionHeader =
+          !isCollapsed &&
+          route.section &&
+          (index === 0 || routes[index - 1]?.section !== route.section);
 
         return (
-          <SidebarMenuItem key={route.id}>
-            {hasSubRoutes ? (
-              <Collapsible
-                open={effectivelyOpen}
-                onOpenChange={(open) =>
-                  setOpenCollapsible(open ? route.id : null)
-                }
-                className="w-full"
-              >
-                <CollapsibleTrigger asChild>
-                  <SidebarMenuButton
-                    isActive={isChildActive}
+          <React.Fragment key={route.id}>
+            {showSectionHeader && (
+              <div className={cn(
+                "px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70",
+                index > 0 ? "pt-4 pb-1" : "pb-1"
+              )}>
+                {route.section}
+              </div>
+            )}
+            <SidebarMenuItem>
+              {hasSubRoutes ? (
+                <Collapsible
+                  open={effectivelyOpen}
+                  onOpenChange={(open) =>
+                    setOpenCollapsible(open ? route.id : null)
+                  }
+                  className="w-full"
+                >
+                  <CollapsibleTrigger asChild>
+                    <SidebarMenuButton
+                      isActive={isChildActive}
+                      className={cn(
+                        "flex w-full items-center rounded-lg px-2.5 py-2 transition-all hover:bg-primary/5 hover:text-primary",
+                        effectivelyOpen
+                          ? "bg-primary/10 font-semibold text-primary"
+                          : "text-sidebar-foreground/80",
+                        isCollapsed && "justify-center"
+                      )}
+                    >
+                      {route.icon}
+                      {!isCollapsed && (
+                        <span className="ml-2 flex-1 text-sm font-medium">
+                          {route.title}
+                        </span>
+                      )}
+                      {!isCollapsed && hasSubRoutes && (
+                        <span className="ml-auto">
+                          {effectivelyOpen ? (
+                            <ChevronUp className="size-4" />
+                          ) : (
+                            <ChevronDown className="size-4" />
+                          )}
+                        </span>
+                      )}
+                    </SidebarMenuButton>
+                  </CollapsibleTrigger>
+
+                  {!isCollapsed && (
+                    <CollapsibleContent>
+                      <SidebarMenuSub className="my-1 ml-3.5 ">
+                        {route.subs?.map((subRoute) => (
+                          <SidebarMenuSubItem
+                            key={`${route.id}-${subRoute.title}`}
+                            className="h-auto"
+                          >
+                            <SidebarMenuSubButton asChild isActive={isLinkActive(subRoute.link)}>
+                              <Link
+                                href={subRoute.link}
+                                className="flex items-center rounded-md px-4 py-1.5 text-sm font-medium text-muted-foreground hover:bg-primary/5 hover:text-primary data-[active=true]:bg-primary/10 data-[active=true]:font-semibold data-[active=true]:text-primary"
+                              >
+                                {subRoute.title}
+                              </Link>
+                            </SidebarMenuSubButton>
+                          </SidebarMenuSubItem>
+                        ))}
+                      </SidebarMenuSub>
+                    </CollapsibleContent>
+                  )}
+                </Collapsible>
+              ) : (
+                <SidebarMenuButton tooltip={route.title} asChild isActive={isActive}>
+                  <Link
+                    href={route.link}
                     className={cn(
-                      "flex w-full items-center rounded-lg px-2 transition-colors hover:bg-neutral-200 dark:hover:bg-neutral-700 hover:text-black dark:hover:text-white",
-                      effectivelyOpen
-                        ? "bg-neutral-200 dark:bg-neutral-700 font-bold text-black dark:text-white"
-                        : "text-muted-foreground",
+                      "relative flex items-center rounded-lg px-2.5 py-2 transition-all text-sidebar-foreground/80 hover:bg-primary/5 hover:text-primary data-[active=true]:bg-gradient-to-r data-[active=true]:from-primary/15 data-[active=true]:to-primary/5 data-[active=true]:font-semibold data-[active=true]:text-primary data-[active=true]:shadow-sm",
+                      "data-[active=true]:before:content-[''] data-[active=true]:before:absolute data-[active=true]:before:left-0 data-[active=true]:before:top-1/2 data-[active=true]:before:-translate-y-1/2 data-[active=true]:before:w-1 data-[active=true]:before:h-5 data-[active=true]:before:rounded-r-full data-[active=true]:before:bg-primary",
                       isCollapsed && "justify-center"
                     )}
                   >
-                    {route.icon}
+                    <span className="shrink-0">{route.icon}</span>
                     {!isCollapsed && (
-                      <span className="ml-2 flex-1 text-sm font-medium">
+                      <span className="ml-2.5 flex-1 truncate text-sm">
                         {route.title}
                       </span>
                     )}
-                    {!isCollapsed && hasSubRoutes && (
-                      <span className="ml-auto">
-                        {effectivelyOpen ? (
-                          <ChevronUp className="size-4" />
-                        ) : (
-                          <ChevronDown className="size-4" />
+                    {!isCollapsed && badgeCount > 0 && (
+                      <span
+                        className={cn(
+                          "ml-auto inline-flex items-center justify-center rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none text-white",
+                          route.badgeUrgent
+                            ? "bg-red-500 pulse-badge-ring"
+                            : "bg-primary"
                         )}
+                      >
+                        {badgeCount}
                       </span>
                     )}
-                  </SidebarMenuButton>
-                </CollapsibleTrigger>
-
-                {!isCollapsed && (
-                  <CollapsibleContent>
-                    <SidebarMenuSub className="my-1 ml-3.5 ">
-                      {route.subs?.map((subRoute) => (
-                        <SidebarMenuSubItem
-                          key={`${route.id}-${subRoute.title}`}
-                          className="h-auto"
-                        >
-                          <SidebarMenuSubButton asChild isActive={isLinkActive(subRoute.link)}>
-                            <Link
-                              href={subRoute.link}
-                              className="flex items-center rounded-md px-4 py-1.5 text-sm font-medium text-muted-foreground hover:bg-neutral-200 dark:hover:bg-neutral-700 hover:text-black dark:hover:text-white data-[active=true]:bg-neutral-200 dark:data-[active=true]:bg-neutral-700 data-[active=true]:font-bold data-[active=true]:text-black dark:data-[active=true]:text-white"
-                            >
-                              {subRoute.title}
-                            </Link>
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
-                      ))}
-                    </SidebarMenuSub>
-                  </CollapsibleContent>
-                )}
-              </Collapsible>
-            ) : (
-              <SidebarMenuButton tooltip={route.title} asChild isActive={isLinkActive(route.link, route.activeRoutes)}>
-                <Link
-                  href={route.link}
-                  className={cn(
-                    "flex items-center rounded-lg px-2 transition-colors text-muted-foreground hover:bg-neutral-200 dark:hover:bg-neutral-700 hover:text-black dark:hover:text-white data-[active=true]:bg-neutral-200 dark:data-[active=true]:bg-neutral-700 data-[active=true]:font-bold data-[active=true]:text-black dark:data-[active=true]:text-white",
-                    isCollapsed && "justify-center"
-                  )}
-                >
-                  {route.icon}
-                  {!isCollapsed && (
-                    <span className="ml-2 text-sm font-medium">
-                      {route.title}
-                    </span>
-                  )}
-                </Link>
-              </SidebarMenuButton>
-            )}
-          </SidebarMenuItem>
+                  </Link>
+                </SidebarMenuButton>
+              )}
+            </SidebarMenuItem>
+          </React.Fragment>
         );
       })}
     </SidebarMenu>
