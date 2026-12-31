@@ -13,6 +13,10 @@
     @endphp
     <title inertia>{{ $displayAppName }}</title>
 
+    <!-- Web Icon (Favicon) -->
+    <link rel="icon" type="image/svg+xml" href="/img/logo/logo-thi-white.svg">
+    <link rel="apple-touch-icon" href="/img/logo/logo2.png">
+
     <!-- DNS Prefetch for external resources -->
     <link rel="dns-prefetch" href="https://fonts.bunny.net">
 
