@@ -28,6 +28,7 @@ import { Textarea } from '@/Components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/Components/ui/alert';
 import { Checkbox } from '@/Components/ui/checkbox';
 import { RichTextEditor } from '@/Components/RichTextEditor';
+import { sanitizeHtml } from '@/lib/sanitize-html';
 import { toast } from 'sonner';
 
 export default function Show({
@@ -765,7 +766,7 @@ export default function Show({
                                                 {approval.note && (
                                                     <div
                                                         className="text-xs sm:text-sm text-gray-600 bg-gray-50 p-2 sm:p-3 rounded mt-2 prose prose-sm max-w-none [&_p]:m-0 [&_ul]:my-1 [&_ol]:my-1"
-                                                        dangerouslySetInnerHTML={{ __html: approval.note }}
+                                                        dangerouslySetInnerHTML={{ __html: sanitizeHtml(approval.note) }}
                                                     />
                                                 )}
                                             </div>
@@ -859,7 +860,7 @@ export default function Show({
                                                                     {parts[0]}{notePrefix}
                                                                     <div
                                                                         className="prose prose-sm max-w-none mt-1 bg-gray-50 p-1.5 sm:p-2 rounded [&_p]:m-0 text-xs"
-                                                                        dangerouslySetInnerHTML={{ __html: parts.slice(1).join(notePrefix) }}
+                                                                        dangerouslySetInnerHTML={{ __html: sanitizeHtml(parts.slice(1).join(notePrefix)) }}
                                                                     />
                                                                 </>
                                                             );

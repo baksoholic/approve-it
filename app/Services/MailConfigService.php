@@ -196,7 +196,7 @@ class MailConfigService
             'badgeBorder' => '#a7f3d0',
             'recipientName' => 'Administrator',
             'introLines' => [
-                "Ini adalah email pengujian koneksi SMTP dan tampilan branding dari aplikasi <strong>{$brand['brandName']}</strong>.",
+                'Ini adalah email pengujian koneksi SMTP dan tampilan branding dari aplikasi <strong>'.e($brand['brandName']).'</strong>.',
                 'Jika Anda menerima email ini, konfigurasi pengiriman email SMTP sudah berjalan dengan baik.',
             ],
             'details' => [

@@ -39,11 +39,13 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
-    // OTP Verification (rate limited: 5 per minute, 20 per hour)
+    // OTP Verification (rate limited)
     Route::post('/otp/send', [\App\Http\Controllers\OtpController::class, 'send'])
         ->middleware('throttle:5,1') // 5 requests per minute
         ->name('otp.send');
-    Route::post('/otp/verify', [\App\Http\Controllers\OtpController::class, 'verify'])->name('otp.verify');
+    Route::post('/otp/verify', [\App\Http\Controllers\OtpController::class, 'verify'])
+        ->middleware('throttle:5,1')
+        ->name('otp.verify');
 
     // Browser Sessions
     Route::delete('/user/other-browser-sessions', [\App\Http\Controllers\Auth\BrowserSessionController::class, 'destroy'])

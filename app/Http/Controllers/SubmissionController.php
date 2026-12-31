@@ -9,6 +9,7 @@ use App\Notifications\NewSubmissionCreated;
 use App\Notifications\SubmissionStatusUpdated;
 use App\Services\GoogleDriveService;
 use App\Services\SubmissionService;
+use App\Support\HtmlSanitizer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -210,6 +211,10 @@ class SubmissionController extends Controller
      */
     public function store(Request $request, Form $form)
     {
+        if (! $form->is_active) {
+            abort(404, 'Form is not active.');
+        }
+
         // 1. Validation via Service
         $rules = $this->submissionService->getValidationRules($form, null, $request);
         $request->validate($rules);
@@ -227,8 +232,10 @@ class SubmissionController extends Controller
     {
         $request->validate([
             'status' => 'required|in:approved,returned,rejected',
-            'note' => 'nullable|string',
+            'note' => 'nullable|string|max:10000',
         ]);
+
+        $sanitizedNote = HtmlSanitizer::sanitize($request->input('note'));
 
         $user = auth()->user();
 
@@ -252,11 +259,11 @@ class SubmissionController extends Controller
             abort(403, 'You are not authorized to approve this submission at this stage.');
         }
 
-        DB::transaction(function () use ($request, $submission, $approval, $user) {
+        DB::transaction(function () use ($sanitizedNote, $request, $submission, $approval, $user) {
             // 1. Update My Approval status
             $approval->update([
                 'status' => $request->status,
-                'note' => $request->note,
+                'note' => $sanitizedNote,
             ]);
 
             Log::info('Submission Status Updated', [
@@ -267,7 +274,7 @@ class SubmissionController extends Controller
             ]);
 
             // Log user action via Service
-            $this->submissionService->logApprovalAction($submission, $request->status, $request->note);
+            $this->submissionService->logApprovalAction($submission, $request->status, $sanitizedNote);
 
             // 2. Handle Outcome (Global Status Update)
             $reachedFinalDecision = false;
@@ -586,7 +593,7 @@ class SubmissionController extends Controller
         }
 
         // Fast path: direct Google Drive URL is already cached in DB
-        if (! empty($fileInfo['google_url'])) {
+        if (! empty($fileInfo['google_url']) && $this->isTrustedGoogleDriveUrl($fileInfo['google_url'])) {
             return redirect()->away($fileInfo['google_url']);
         }
 
@@ -597,7 +604,7 @@ class SubmissionController extends Controller
 
         // Legacy fallback: resolve Google Drive file ID once and persist it for future clicks
         $driveInfo = $this->googleDriveService->resolveDriveInfo($path);
-        if ($driveInfo) {
+        if ($driveInfo && $this->isTrustedGoogleDriveUrl($driveInfo['google_url'])) {
             $value->update([
                 'value' => json_encode([
                     'status' => 'uploaded',
@@ -683,5 +690,21 @@ class SubmissionController extends Controller
         $this->submissionService->updateSubmission($submission, $request);
 
         return redirect()->route('submissions.show', $submission->id)->with('success', 'Submission updated successfully.');
+    }
+
+    /**
+     * Validate that an external viewer URL strictly points to Google Drive / Docs over HTTPS.
+     */
+    private function isTrustedGoogleDriveUrl(string $url): bool
+    {
+        $parts = parse_url($url);
+        if (! is_array($parts)) {
+            return false;
+        }
+
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = strtolower((string) ($parts['host'] ?? ''));
+
+        return $scheme === 'https' && in_array($host, ['drive.google.com', 'docs.google.com'], true);
     }
 }

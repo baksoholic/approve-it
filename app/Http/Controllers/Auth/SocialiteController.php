@@ -72,16 +72,36 @@ class SocialiteController extends Controller
 
         if ($user) {
             Auth::login($user, true);
+            request()->session()->regenerate();
+
             return redirect()->intended(route('dashboard'));
+        }
+
+        // Only auto-link by email if Google confirms the email address is verified
+        $rawGoogleUser = $googleUser->user ?? [];
+        $isEmailVerified = filter_var(
+            $rawGoogleUser['email_verified'] ?? ($rawGoogleUser['verified_email'] ?? false),
+            FILTER_VALIDATE_BOOLEAN
+        );
+
+        if (! $isEmailVerified) {
+            return redirect()->route('login')
+                ->with('error', 'Email Google Anda belum terverifikasi. Gunakan email yang sudah terverifikasi.');
         }
 
         // Then, try to find user by email (for first-time Google login)
         $user = User::where('email', $googleUser->getEmail())->first();
 
         if ($user) {
-            // Link Google account and login
-            $user->update(['google_id' => $googleUser->getId()]);
+            $updates = ['google_id' => $googleUser->getId()];
+            if ($user->email_verified_at === null) {
+                $updates['email_verified_at'] = now();
+            }
+            $user->update($updates);
+
             Auth::login($user, true);
+            request()->session()->regenerate();
+
             return redirect()->intended(route('dashboard'));
         }
 

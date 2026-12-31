@@ -88,6 +88,18 @@ class UserController extends Controller
             'password' => ['nullable', 'confirmed', Rules\Password::defaults()],
         ]);
 
+        $newRole = Role::find($request->role_id);
+        $isCurrentlySuperAdmin = $user->role?->key === 'superadmin';
+        if ($isCurrentlySuperAdmin && $newRole?->key !== 'superadmin') {
+            $otherSuperAdminsCount = User::where('id', '!=', $user->id)
+                ->whereHas('role', fn ($q) => $q->where('key', 'superadmin'))
+                ->count();
+
+            if ($otherSuperAdminsCount === 0) {
+                return back()->with('error', 'Cannot downgrade the last remaining Superadmin.');
+            }
+        }
+
         try {
             $user->name = $request->name;
             $user->email = $request->email;
@@ -115,6 +127,16 @@ class UserController extends Controller
     {
         if ($user->id === auth()->id()) {
             return back()->with('error', 'You cannot delete yourself.');
+        }
+
+        if ($user->role?->key === 'superadmin') {
+            $otherSuperAdminsCount = User::where('id', '!=', $user->id)
+                ->whereHas('role', fn ($q) => $q->where('key', 'superadmin'))
+                ->count();
+
+            if ($otherSuperAdminsCount === 0) {
+                return back()->with('error', 'Cannot delete the last remaining Superadmin.');
+            }
         }
 
         try {

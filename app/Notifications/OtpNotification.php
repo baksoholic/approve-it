@@ -46,7 +46,7 @@ class OtpNotification extends Notification
                 'badgeBorder' => '#fde68a',
                 'recipientName' => $notifiable->name,
                 'introLines' => [
-                    "Anda mengajukan permintaan verifikasi untuk <strong>{$actionLabel}</strong>. Gunakan kode verifikasi berikut:",
+                    'Anda mengajukan permintaan verifikasi untuk <strong>'.e($actionLabel).'</strong>. Gunakan kode verifikasi berikut:',
                 ],
                 'highlightCode' => $this->token,
                 'outroLines' => [

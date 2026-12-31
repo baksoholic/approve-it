@@ -50,8 +50,27 @@ class NotificationController extends Controller
 
         $targetUrl = $notification->data['action_url'] ?? route('dashboard');
 
+        if (! $this->isSafeRedirectUrl((string) $targetUrl)) {
+            $targetUrl = route('dashboard');
+        }
+
         // Use standard redirect, Inertia handles the rest
         return redirect($targetUrl);
+    }
+
+    /**
+     * Ensure redirect targets remain within this application.
+     */
+    private function isSafeRedirectUrl(string $url): bool
+    {
+        if (str_starts_with($url, '/') && ! str_starts_with($url, '//')) {
+            return true;
+        }
+
+        $targetHost = parse_url($url, PHP_URL_HOST);
+        $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+
+        return is_string($targetHost) && is_string($appHost) && strcasecmp($targetHost, $appHost) === 0;
     }
 
     /**

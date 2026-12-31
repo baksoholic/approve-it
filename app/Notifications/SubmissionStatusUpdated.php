@@ -88,7 +88,7 @@ class SubmissionStatusUpdated extends Notification implements ShouldQueue
                 'badgeBorder' => $isApproved ? '#a7f3d0' : '#fecaca',
                 'recipientName' => $notifiable->name,
                 'introLines' => [
-                    "Pengajuan dokumen Anda telah selesai ditinjau dengan status akhir: <strong>{$statusLabel}</strong>.",
+                    'Pengajuan dokumen Anda telah selesai ditinjau dengan status akhir: <strong>'.e($statusLabel).'</strong>.',
                 ],
                 'details' => [
                     'Nomor Pengajuan' => "#{$this->submission->id}",

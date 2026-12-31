@@ -46,6 +46,7 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ActivityLog } from '@/types/forms';
+import { sanitizeHtml } from '@/lib/sanitize-html';
 import { useState } from 'react';
 import { cn } from "@/lib/utils";
 
@@ -591,7 +592,7 @@ export default function Dashboard({
                                                                                     {parts[0]}{notePrefix}
                                                                                     <div
                                                                                         className="prose prose-sm max-w-none mt-1 bg-gray-50 p-2 rounded [&_p]:m-0"
-                                                                                        dangerouslySetInnerHTML={{ __html: parts.slice(1).join(notePrefix) }}
+                                                                                        dangerouslySetInnerHTML={{ __html: sanitizeHtml(parts.slice(1).join(notePrefix)) }}
                                                                                     />
                                                                                 </>
                                                                             );

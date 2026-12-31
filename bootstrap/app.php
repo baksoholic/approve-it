@@ -30,14 +30,6 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $exceptions->render(function (\Illuminate\Http\Exceptions\PostTooLargeException $e, \Illuminate\Http\Request $request) {
-            return redirect($request->fullUrl() === $request->url() ? url()->previous() : $request->fullUrl())
-                ->withInput()
-                ->setStatusCode(303)
-                ->with('error', 'File too large'); // Try session one more time but rely on query param below logic via HandleInertiaRequests if this fails
-
-            // Actually, cleaner is just appending query param manually if session fails.
-            // But let's simplify: return standard redirect to previous with query string.
-
             $previous = url()->previous();
             $query = parse_url($previous, PHP_URL_QUERY);
             $separator = $query ? '&' : '?';

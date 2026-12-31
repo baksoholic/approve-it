@@ -63,7 +63,15 @@ class FormController extends Controller
             'name' => 'nullable|string|max:255|unique:forms,name',
             'description' => 'nullable|string',
             'approval_type' => 'required|in:sequential,parallel',
-            'processor_id' => 'nullable|exists:users,id',
+            'processor_id' => [
+                'nullable',
+                'exists:users,id',
+                function ($attribute, $value, $fail) {
+                    if ($value && ! User::whereKey($value)->whereHas('role', fn ($q) => $q->where('key', 'processor'))->exists()) {
+                        $fail('Selected processor must have the Processor role.');
+                    }
+                },
+            ],
             'fields' => 'required|array|min:1',
             'fields.*.label' => 'required|string',
             'fields.*.type' => 'required|in:text,number,checkbox,file,url,date,textarea,email,phone,datetime,daterange',
@@ -198,7 +206,15 @@ class FormController extends Controller
             'name' => 'nullable|string|max:255|unique:forms,name,' . $form->id,
             'description' => 'nullable|string',
             'approval_type' => 'required|in:sequential,parallel',
-            'processor_id' => 'nullable|exists:users,id',
+            'processor_id' => [
+                'nullable',
+                'exists:users,id',
+                function ($attribute, $value, $fail) {
+                    if ($value && ! User::whereKey($value)->whereHas('role', fn ($q) => $q->where('key', 'processor'))->exists()) {
+                        $fail('Selected processor must have the Processor role.');
+                    }
+                },
+            ],
             'fields' => 'required|array|min:1',
             'fields.*.label' => 'required|string',
             'fields.*.type' => 'required|in:text,number,checkbox,file,url,date,textarea,email,phone,datetime,daterange',
