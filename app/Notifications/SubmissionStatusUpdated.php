@@ -60,30 +60,52 @@ class SubmissionStatusUpdated extends Notification implements ShouldQueue
      */
     public function toMail(object $notifiable): MailMessage
     {
-        app(MailConfigService::class)->applyConfig(null, true);
+        $mailConfig = app(MailConfigService::class);
+        $mailConfig->applyConfig(null, true);
+        $brand = $mailConfig->getBrandData();
+
         $this->submission->loadMissing('form');
 
         $isApproved = $this->status === 'approved';
         $statusLabel = $isApproved ? 'Disetujui (Approved)' : 'Ditolak (Rejected)';
         $subjectTitle = $this->submission->subject ?: 'Tanpa Subjek';
         $formName = $this->submission->form?->name ?: 'Form Pengajuan';
+        $subjectLine = "[{$brand['brandName']}] Pengajuan #{$this->submission->id} {$statusLabel}";
 
-        $mail = (new MailMessage)
-            ->subject("[ApproveIt] Pengajuan #{$this->submission->id} {$statusLabel}")
-            ->greeting("Halo, {$notifiable->name}")
-            ->line("Pengajuan dokumen Anda telah selesai ditinjau dengan status akhir: **{$statusLabel}**.")
-            ->line("Nomor Pengajuan: #{$this->submission->id}")
-            ->line("Judul / Perihal: {$subjectTitle}")
-            ->line("Jenis Form: {$formName}")
-            ->line("Keputusan Terakhir Oleh: {$this->actor->name}");
-
+        $outroLines = [];
         if ($isApproved && $this->submission->processing_status === 'pending') {
-            $mail->line('Dokumen Anda saat ini diteruskan ke tahap tindak lanjut Admin Pemroses.');
+            $outroLines[] = 'Dokumen Anda saat ini diteruskan ke tahap tindak lanjut Admin Pemroses.';
         }
 
-        return $mail
-            ->action('Lihat Detail Pengajuan', route('submissions.show', [$this->submission->id, 'source' => 'my-submissions']))
-            ->line('Terima kasih telah menggunakan ApproveIt.');
+        $mail = (new MailMessage)
+            ->subject($subjectLine)
+            ->view('emails.branded', [
+                ...$brand,
+                'subject' => $subjectLine,
+                'badgeText' => $isApproved ? 'Disetujui' : 'Ditolak',
+                'badgeBg' => $isApproved ? '#ecfdf5' : '#fef2f2',
+                'badgeColor' => $isApproved ? '#065f46' : '#991b1b',
+                'badgeBorder' => $isApproved ? '#a7f3d0' : '#fecaca',
+                'recipientName' => $notifiable->name,
+                'introLines' => [
+                    "Pengajuan dokumen Anda telah selesai ditinjau dengan status akhir: <strong>{$statusLabel}</strong>.",
+                ],
+                'details' => [
+                    'Nomor Pengajuan' => "#{$this->submission->id}",
+                    'Judul / Perihal' => $subjectTitle,
+                    'Jenis Form' => $formName,
+                    'Keputusan Terakhir' => $this->actor->name,
+                ],
+                'outroLines' => $outroLines,
+                'actionText' => 'Lihat Detail Pengajuan',
+                'actionUrl' => route('submissions.show', [$this->submission->id, 'source' => 'my-submissions']),
+            ]);
+
+        if (! empty($brand['replyTo'])) {
+            $mail->replyTo($brand['replyTo'], $brand['brandName']);
+        }
+
+        return $mail;
     }
 
     /**

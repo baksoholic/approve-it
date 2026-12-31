@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Services\MailConfigService;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -21,21 +22,42 @@ class OtpNotification extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
+        $mailConfig = app(MailConfigService::class);
+        $mailConfig->applyConfig(null, true);
+        $brand = $mailConfig->getBrandData();
+
         $actionLabels = [
-            'email_change' => 'Email Change',
-            'password_change' => 'Password Change',
-            'delete_account' => 'Account Deletion',
+            'email_change' => 'Perubahan Email',
+            'password_change' => 'Perubahan Password',
+            'delete_account' => 'Penghapusan Akun',
         ];
 
-        $actionLabel = $actionLabels[$this->action] ?? 'Verification';
+        $actionLabel = $actionLabels[$this->action] ?? 'Verifikasi Akun';
+        $subjectLine = "[{$brand['brandName']}] Kode Verifikasi OTP: {$this->token}";
 
-        return (new MailMessage)
-            ->subject("Your Verification Code: {$this->token}")
-            ->greeting("Hello, {$notifiable->name}!")
-            ->line("You requested to verify your **{$actionLabel}**.")
-            ->line("Your verification code is:")
-            ->line("# {$this->token}")
-            ->line("This code will expire in 10 minutes.")
-            ->line("If you did not request this, please ignore this email or contact support if you have concerns.");
+        $mail = (new MailMessage)
+            ->subject($subjectLine)
+            ->view('emails.branded', [
+                ...$brand,
+                'subject' => $subjectLine,
+                'badgeText' => 'Kode OTP',
+                'badgeBg' => '#fef3c7',
+                'badgeColor' => '#92400e',
+                'badgeBorder' => '#fde68a',
+                'recipientName' => $notifiable->name,
+                'introLines' => [
+                    "Anda mengajukan permintaan verifikasi untuk <strong>{$actionLabel}</strong>. Gunakan kode verifikasi berikut:",
+                ],
+                'highlightCode' => $this->token,
+                'outroLines' => [
+                    'Kode ini berlaku selama <strong>10 menit</strong>. Jika Anda tidak merasa melakukan permintaan ini, silakan abaikan email ini atau hubungi administrator.',
+                ],
+            ]);
+
+        if (! empty($brand['replyTo'])) {
+            $mail->replyTo($brand['replyTo'], $brand['brandName']);
+        }
+
+        return $mail;
     }
 }

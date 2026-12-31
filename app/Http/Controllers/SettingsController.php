@@ -7,6 +7,7 @@ use App\Models\Setting;
 use App\Services\MailConfigService;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
@@ -76,6 +77,8 @@ class SettingsController extends Controller
             'smtp_encryption' => 'nullable|in:tls,ssl,none',
             'smtp_from_address' => 'nullable|email|max:255',
             'smtp_from_name' => 'nullable|string|max:255',
+            'smtp_reply_to' => 'nullable|email|max:255',
+            'smtp_footer_text' => 'nullable|string|max:255',
             'smtp_notify_approvers' => 'nullable|boolean',
             'smtp_notify_submitter_final' => 'nullable|boolean',
         ]);
@@ -94,6 +97,8 @@ class SettingsController extends Controller
             'smtp_encryption',
             'smtp_from_address',
             'smtp_from_name',
+            'smtp_reply_to',
+            'smtp_footer_text',
             'smtp_notify_approvers',
             'smtp_notify_submitter_final',
         ];
@@ -118,6 +123,8 @@ class SettingsController extends Controller
             }
         }
 
+        Cache::forget(MailConfigService::CACHE_KEY);
+
         return back()->with('success', 'Settings updated successfully.');
     }
 
@@ -135,6 +142,8 @@ class SettingsController extends Controller
             'smtp_encryption' => 'nullable|in:tls,ssl,none',
             'smtp_from_address' => 'nullable|email|max:255',
             'smtp_from_name' => 'nullable|string|max:255',
+            'smtp_reply_to' => 'nullable|email|max:255',
+            'smtp_footer_text' => 'nullable|string|max:255',
         ]);
 
         try {
@@ -146,6 +155,8 @@ class SettingsController extends Controller
                 'smtp_encryption' => $validated['smtp_encryption'] ?? 'tls',
                 'smtp_from_address' => $validated['smtp_from_address'] ?? '',
                 'smtp_from_name' => $validated['smtp_from_name'] ?? config('app.name', 'ApproveIt'),
+                'smtp_reply_to' => $validated['smtp_reply_to'] ?? '',
+                'smtp_footer_text' => $validated['smtp_footer_text'] ?? '',
             ]);
 
             return back()->with('success', "Email uji coba berhasil dikirim ke {$validated['test_email']}.");

@@ -58,6 +58,8 @@ interface Props {
         smtp_encryption: string;
         smtp_from_address: string;
         smtp_from_name: string;
+        smtp_reply_to: string;
+        smtp_footer_text: string;
         smtp_notify_approvers: boolean;
         smtp_notify_submitter_final: boolean;
     };
@@ -87,6 +89,8 @@ export default function Settings({ auth, settings, brandingAssets }: Props) {
         smtp_encryption: settings.smtp_encryption || 'tls',
         smtp_from_address: settings.smtp_from_address || '',
         smtp_from_name: settings.smtp_from_name || 'ApproveIt',
+        smtp_reply_to: settings.smtp_reply_to || '',
+        smtp_footer_text: settings.smtp_footer_text || 'Yayasan Pendidikan Islam Tunas Harapan Ilahi — Sistem Persetujuan Dokumen Digital',
         smtp_notify_approvers: Boolean(settings.smtp_notify_approvers),
         smtp_notify_submitter_final: Boolean(settings.smtp_notify_submitter_final),
     });
@@ -133,6 +137,8 @@ export default function Settings({ auth, settings, brandingAssets }: Props) {
                 smtp_encryption: smtpForm.data.smtp_encryption,
                 smtp_from_address: smtpForm.data.smtp_from_address,
                 smtp_from_name: smtpForm.data.smtp_from_name,
+                smtp_reply_to: smtpForm.data.smtp_reply_to,
+                smtp_footer_text: smtpForm.data.smtp_footer_text,
             },
             {
                 preserveScroll: true,
@@ -199,6 +205,8 @@ export default function Settings({ auth, settings, brandingAssets }: Props) {
         smtpForm.data.smtp_encryption !== (settings.smtp_encryption || 'tls') ||
         smtpForm.data.smtp_from_address !== (settings.smtp_from_address || '') ||
         smtpForm.data.smtp_from_name !== (settings.smtp_from_name || 'ApproveIt') ||
+        smtpForm.data.smtp_reply_to !== (settings.smtp_reply_to || '') ||
+        smtpForm.data.smtp_footer_text !== (settings.smtp_footer_text || 'Yayasan Pendidikan Islam Tunas Harapan Ilahi — Sistem Persetujuan Dokumen Digital') ||
         smtpForm.data.smtp_notify_approvers !== Boolean(settings.smtp_notify_approvers) ||
         smtpForm.data.smtp_notify_submitter_final !== Boolean(settings.smtp_notify_submitter_final);
 
@@ -330,6 +338,17 @@ export default function Settings({ auth, settings, brandingAssets }: Props) {
                                     </div>
                                 </CardHeader>
                                 <CardContent className="space-y-5">
+                                    <div className="bg-emerald-50/70 p-3.5 rounded-lg border border-emerald-200/80 flex gap-2.5 text-xs text-emerald-900 items-start">
+                                        <Info className="w-4 h-4 mt-0.5 shrink-0 text-emerald-700" />
+                                        <div className="space-y-1">
+                                            <p className="font-semibold">Tips Masking Branding untuk SMTP Gmail:</p>
+                                            <p className="leading-relaxed text-emerald-800">
+                                                Gunakan <code className="bg-white px-1 py-0.5 rounded border">smtp.gmail.com</code> port <code className="bg-white px-1 py-0.5 rounded border">587</code> (TLS) dan <strong>Google App Password</strong> 16 digit.
+                                                Gmail otomatis menjaga alamat pengirim tetap akun Gmail login kecuali sudah didaftarkan di fitur Gmail <em>Send mail as</em>, namun <strong>From Name</strong> (nama pengirim), <strong>Reply-To</strong>, serta header/footer branding tetap tampil ke penerima.
+                                            </p>
+                                        </div>
+                                    </div>
+
                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                         <div className="sm:col-span-2 space-y-2">
                                             <Label htmlFor="smtp_host">SMTP Host</Label>
@@ -407,18 +426,42 @@ export default function Settings({ auth, settings, brandingAssets }: Props) {
                                                 type="email"
                                                 value={smtpForm.data.smtp_from_address}
                                                 onChange={(e) => smtpForm.setData('smtp_from_address', e.target.value)}
-                                                placeholder="noreply@approval.thi.web.id"
+                                                placeholder="akun.anda@gmail.com"
                                             />
                                             {smtpForm.errors.smtp_from_address && <p className="text-sm text-red-500">{smtpForm.errors.smtp_from_address}</p>}
                                         </div>
                                         <div className="space-y-2">
-                                            <Label htmlFor="smtp_from_name">From Name</Label>
+                                            <Label htmlFor="smtp_from_name">From Name (Nama Branding)</Label>
                                             <Input
                                                 id="smtp_from_name"
                                                 value={smtpForm.data.smtp_from_name}
                                                 onChange={(e) => smtpForm.setData('smtp_from_name', e.target.value)}
-                                                placeholder="ApproveIt"
+                                                placeholder="Approval THI"
                                             />
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div className="space-y-2">
+                                            <Label htmlFor="smtp_reply_to">Reply-To Email (Opsional)</Label>
+                                            <Input
+                                                id="smtp_reply_to"
+                                                type="email"
+                                                value={smtpForm.data.smtp_reply_to}
+                                                onChange={(e) => smtpForm.setData('smtp_reply_to', e.target.value)}
+                                                placeholder="admin@thi.web.id"
+                                            />
+                                            {smtpForm.errors.smtp_reply_to && <p className="text-sm text-red-500">{smtpForm.errors.smtp_reply_to}</p>}
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label htmlFor="smtp_footer_text">Teks Footer Email</Label>
+                                            <Input
+                                                id="smtp_footer_text"
+                                                value={smtpForm.data.smtp_footer_text}
+                                                onChange={(e) => smtpForm.setData('smtp_footer_text', e.target.value)}
+                                                placeholder="Yayasan Pendidikan Islam Tunas Harapan Ilahi"
+                                            />
+                                            {smtpForm.errors.smtp_footer_text && <p className="text-sm text-red-500">{smtpForm.errors.smtp_footer_text}</p>}
                                         </div>
                                     </div>
 

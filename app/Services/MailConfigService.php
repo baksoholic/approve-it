@@ -22,6 +22,8 @@ class MailConfigService
         'smtp_encryption',
         'smtp_from_address',
         'smtp_from_name',
+        'smtp_reply_to',
+        'smtp_footer_text',
         'smtp_notify_approvers',
         'smtp_notify_submitter_final',
     ];
@@ -65,6 +67,8 @@ class MailConfigService
             'smtp_encryption' => (string) ($raw['smtp_encryption'] ?? 'tls'),
             'smtp_from_address' => (string) ($raw['smtp_from_address'] ?? ''),
             'smtp_from_name' => (string) ($raw['smtp_from_name'] ?? config('app.name', 'ApproveIt')),
+            'smtp_reply_to' => (string) ($raw['smtp_reply_to'] ?? ''),
+            'smtp_footer_text' => (string) ($raw['smtp_footer_text'] ?? 'Yayasan Pendidikan Islam Tunas Harapan Ilahi — Sistem Persetujuan Dokumen Digital'),
             'smtp_notify_approvers' => array_key_exists('smtp_notify_approvers', $raw)
                 ? filter_var($raw['smtp_notify_approvers'], FILTER_VALIDATE_BOOLEAN)
                 : true,
@@ -105,17 +109,44 @@ class MailConfigService
             'mail.mailers.smtp.password' => $settings['smtp_password'] ?: null,
         ]);
 
-        $fromAddress = trim((string) ($settings['smtp_from_address'] ?? ''));
-        if ($fromAddress !== '') {
-            config([
-                'mail.from.address' => $fromAddress,
-                'mail.from.name' => trim((string) ($settings['smtp_from_name'] ?? '')) ?: config('app.name', 'ApproveIt'),
-            ]);
-        }
+        $fromName = trim((string) ($settings['smtp_from_name'] ?? '')) ?: config('app.name', 'ApproveIt');
+        $fromAddress = trim((string) ($settings['smtp_from_address'] ?? ''))
+            ?: trim((string) ($settings['smtp_username'] ?? ''));
+
+        config([
+            'mail.from.name' => $fromName,
+            ...( $fromAddress !== '' ? ['mail.from.address' => $fromAddress] : [] ),
+        ]);
 
         Mail::purge('smtp');
 
         return true;
+    }
+
+    /**
+     * Build shared branding data for email templates.
+     *
+     * @param  array<string, mixed>|null  $overrides
+     * @return array<string, string>
+     */
+    public function getBrandData(?array $overrides = null, bool $fresh = false): array
+    {
+        $settings = $overrides !== null
+            ? array_merge($this->getSettings($fresh), $overrides)
+            : $this->getSettings($fresh);
+
+        $brandName = trim((string) ($settings['smtp_from_name'] ?? '')) ?: config('app.name', 'ApproveIt');
+        $footerText = trim((string) ($settings['smtp_footer_text'] ?? ''))
+            ?: 'Yayasan Pendidikan Islam Tunas Harapan Ilahi — Sistem Persetujuan Dokumen Digital';
+        $appUrl = rtrim((string) config('app.url', 'http://localhost'), '/');
+
+        return [
+            'brandName' => $brandName,
+            'brandSubtitle' => 'Yayasan Pendidikan Islam Tunas Harapan Ilahi',
+            'logoUrl' => $appUrl.'/img/logo/logo2.png',
+            'footerText' => $footerText,
+            'replyTo' => trim((string) ($settings['smtp_reply_to'] ?? '')),
+        ];
     }
 
     public function shouldNotifyApprovers(): bool
@@ -154,15 +185,38 @@ class MailConfigService
         }
 
         $this->applyConfig($merged);
+        $brand = $this->getBrandData($merged);
 
-        $appName = config('app.name', 'ApproveIt');
-        Mail::raw(
-            "Halo,\n\nIni adalah email pengujian koneksi SMTP dari aplikasi {$appName}.\nJika Anda menerima email ini, konfigurasi SMTP Anda sudah berjalan dengan baik.\n\nWaktu kirim: ".now()->format('d M Y H:i:s'),
-            function ($message) use ($toEmail, $appName) {
-                $message->to($toEmail)
-                    ->subject("[{$appName}] Test Koneksi Email SMTP");
+        $viewData = [
+            ...$brand,
+            'subject' => "[{$brand['brandName']}] Test Koneksi Email SMTP",
+            'badgeText' => 'Uji Koneksi',
+            'badgeBg' => '#ecfdf5',
+            'badgeColor' => '#065f46',
+            'badgeBorder' => '#a7f3d0',
+            'recipientName' => 'Administrator',
+            'introLines' => [
+                "Ini adalah email pengujian koneksi SMTP dan tampilan branding dari aplikasi <strong>{$brand['brandName']}</strong>.",
+                'Jika Anda menerima email ini, konfigurasi pengiriman email SMTP sudah berjalan dengan baik.',
+            ],
+            'details' => [
+                'Aplikasi' => $brand['brandName'],
+                'SMTP Host' => (string) ($merged['smtp_host'] ?? '-'),
+                'Waktu Kirim' => now()->format('d M Y H:i:s'),
+            ],
+            'outroLines' => [],
+            'actionText' => 'Buka Aplikasi',
+            'actionUrl' => rtrim((string) config('app.url', 'http://localhost'), '/'),
+        ];
+
+        Mail::send('emails.branded', $viewData, function ($message) use ($toEmail, $brand) {
+            $message->to($toEmail)
+                ->subject("[{$brand['brandName']}] Test Koneksi Email SMTP");
+
+            if (! empty($brand['replyTo'])) {
+                $message->replyTo($brand['replyTo'], $brand['brandName']);
             }
-        );
+        });
     }
 
     /**
@@ -179,6 +233,8 @@ class MailConfigService
             'smtp_encryption' => 'tls',
             'smtp_from_address' => '',
             'smtp_from_name' => config('app.name', 'ApproveIt'),
+            'smtp_reply_to' => '',
+            'smtp_footer_text' => 'Yayasan Pendidikan Islam Tunas Harapan Ilahi — Sistem Persetujuan Dokumen Digital',
             'smtp_notify_approvers' => true,
             'smtp_notify_submitter_final' => true,
         ];

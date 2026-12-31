@@ -45,23 +45,48 @@ class NewSubmissionCreated extends Notification implements ShouldQueue
      */
     public function toMail(object $notifiable): MailMessage
     {
-        app(MailConfigService::class)->applyConfig(null, true);
+        $mailConfig = app(MailConfigService::class);
+        $mailConfig->applyConfig(null, true);
+        $brand = $mailConfig->getBrandData();
+
         $this->submission->loadMissing(['user', 'form']);
 
         $subjectTitle = $this->submission->subject ?: 'Tanpa Subjek';
         $formName = $this->submission->form?->name ?: 'Form Pengajuan';
         $authorName = $this->submission->user?->name ?: 'Pemohon';
+        $subjectLine = "[{$brand['brandName']}] Permintaan Approval: {$subjectTitle} (#{$this->submission->id})";
 
-        return (new MailMessage)
-            ->subject("[ApproveIt] Permintaan Approval: {$subjectTitle} (#{$this->submission->id})")
-            ->greeting("Halo, {$notifiable->name}")
-            ->line("Ada pengajuan dokumen baru yang menunggu persetujuan Anda.")
-            ->line("Nomor Pengajuan: #{$this->submission->id}")
-            ->line("Judul / Perihal: {$subjectTitle}")
-            ->line("Jenis Form: {$formName}")
-            ->line("Pemohon: {$authorName}")
-            ->action('Tinjau Pengajuan', route('submissions.show', [$this->submission->id, 'source' => 'approvals']))
-            ->line('Mohon segera melakukan peninjauan melalui aplikasi.');
+        $mail = (new MailMessage)
+            ->subject($subjectLine)
+            ->view('emails.branded', [
+                ...$brand,
+                'subject' => $subjectLine,
+                'badgeText' => 'Perlu Approval',
+                'badgeBg' => '#fef3c7',
+                'badgeColor' => '#92400e',
+                'badgeBorder' => '#fde68a',
+                'recipientName' => $notifiable->name,
+                'introLines' => [
+                    'Terdapat pengajuan dokumen baru yang membutuhkan peninjauan dan persetujuan Anda.',
+                ],
+                'details' => [
+                    'Nomor Pengajuan' => "#{$this->submission->id}",
+                    'Judul / Perihal' => $subjectTitle,
+                    'Jenis Form' => $formName,
+                    'Pemohon' => $authorName,
+                ],
+                'outroLines' => [
+                    'Mohon segera melakukan peninjauan melalui aplikasi agar proses persetujuan dapat berjalan lancar.',
+                ],
+                'actionText' => 'Tinjau Pengajuan',
+                'actionUrl' => route('submissions.show', [$this->submission->id, 'source' => 'approvals']),
+            ]);
+
+        if (! empty($brand['replyTo'])) {
+            $mail->replyTo($brand['replyTo'], $brand['brandName']);
+        }
+
+        return $mail;
     }
 
     /**
