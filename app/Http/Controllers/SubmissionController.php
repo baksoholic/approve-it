@@ -363,8 +363,8 @@ class SubmissionController extends Controller
             'reason.required' => 'Alasan penyelesaian wajib diisi.',
         ]);
 
-        if ($submission->status !== 'pending') {
-            return back()->with('error', 'Hanya pengajuan berstatus pending yang dapat diselesaikan.');
+        if (! in_array($submission->status, ['pending', 'returned'], true)) {
+            return back()->with('error', 'Hanya pengajuan berstatus pending atau returned yang dapat diselesaikan.');
         }
 
         $done = $this->submissionService->forceCompleteApproval(
@@ -408,10 +408,61 @@ class SubmissionController extends Controller
         );
 
         if ($count === 0) {
-            return back()->with('warning', 'Tidak ada pengajuan berstatus pending yang perlu diselesaikan.');
+            return back()->with('warning', 'Tidak ada pengajuan berstatus pending atau returned yang perlu diselesaikan.');
         }
 
         return back()->with('success', "{$count} pengajuan berhasil ditandai selesai.");
+    }
+
+    /**
+     * Permanently delete a single submission (Superadmin only).
+     */
+    public function destroy(Submission $submission)
+    {
+        Gate::authorize('delete', $submission);
+
+        /** @var \App\Models\User $user */
+        $user = auth()->user();
+        $deleted = $this->submissionService->deleteSubmission($submission, $user);
+
+        if (! $deleted) {
+            return back()->with('error', 'Pengajuan gagal dihapus atau sudah tidak ditemukan.');
+        }
+
+        $previousPath = parse_url(url()->previous(), PHP_URL_PATH);
+        $showPath = parse_url(route('submissions.show', $submission->id), PHP_URL_PATH);
+
+        if ($previousPath === $showPath) {
+            return redirect()->route('admin.archives.index')
+                ->with('success', "Pengajuan #{$submission->id} berhasil dihapus permanen.");
+        }
+
+        return back()->with('success', "Pengajuan #{$submission->id} berhasil dihapus permanen.");
+    }
+
+    /**
+     * Permanently delete multiple submissions in bulk (Superadmin only).
+     */
+    public function bulkDestroy(Request $request)
+    {
+        /** @var \App\Models\User $user */
+        $user = auth()->user();
+        if ($user->role?->key !== 'superadmin') {
+            abort(403, 'Only Superadmin can delete submissions.');
+        }
+
+        $validated = $request->validate([
+            'submission_ids' => 'required|array|min:1',
+            'submission_ids.*' => 'integer|exists:submissions,id',
+        ]);
+
+        $count = $this->submissionService->bulkDeleteSubmissions($validated['submission_ids'], $user);
+
+        if ($count === 0) {
+            return back()->with('warning', 'Tidak ada pengajuan yang dihapus.');
+        }
+
+        return back()->with('success', "{$count} pengajuan berhasil dihapus permanen.");
     }
 
     /**
@@ -457,7 +508,8 @@ class SubmissionController extends Controller
             'canApprove' => Gate::allows('approve', $submission),
             'canEdit' => Gate::allows('update', $submission),
             'canProcess' => Gate::allows('process', $submission),
-            'canForceComplete' => $currentUser->role?->key === 'superadmin' && $submission->status === 'pending',
+            'canForceComplete' => $currentUser->role?->key === 'superadmin' && in_array($submission->status, ['pending', 'returned'], true),
+            'canDelete' => Gate::allows('delete', $submission),
         ]);
     }
 

@@ -561,8 +561,8 @@ class SubmissionService
     }
 
     /**
-     * Force-complete remaining pending approvals on a submission by Superadmin
-     * (e.g. when an assigned approver was replaced or is unavailable).
+     * Force-complete remaining pending or stuck returned approvals on a submission by Superadmin
+     * (e.g. when an assigned approver was replaced, unavailable, or a returned flow is stuck).
      */
     public function forceCompleteApproval(Submission $submission, User $actor, string $reason, bool $skipProcessor = false): bool
     {
@@ -571,14 +571,14 @@ class SubmissionService
 
         DB::transaction(function () use ($submission, $actor, $cleanReason, $skipProcessor, &$completed) {
             $locked = Submission::whereKey($submission->id)->with(['form.processor', 'user'])->lockForUpdate()->first();
-            if (! $locked || $locked->status !== 'pending') {
+            if (! $locked || ! in_array($locked->status, ['pending', 'returned'], true)) {
                 return;
             }
 
             $overrideNote = "[Diselesaikan oleh Superadmin {$actor->name}] {$cleanReason}";
 
             $locked->approvals()
-                ->where('status', 'pending')
+                ->whereIn('status', ['pending', 'returned'])
                 ->update([
                     'status' => 'approved',
                     'note' => $overrideNote,
@@ -587,6 +587,10 @@ class SubmissionService
 
             $locked->update([
                 'status' => 'approved',
+                'processing_status' => null,
+                'processed_by' => null,
+                'processed_at' => null,
+                'processing_note' => null,
             ]);
 
             if (! $skipProcessor && $locked->form?->processor) {
@@ -607,7 +611,7 @@ class SubmissionService
     }
 
     /**
-     * Force-complete multiple pending submissions by Superadmin.
+     * Force-complete multiple pending or stuck returned submissions by Superadmin.
      *
      * @param  array<int, int|string>  $submissionIds
      */
@@ -615,7 +619,7 @@ class SubmissionService
     {
         $completedCount = 0;
         $submissions = Submission::whereIn('id', $submissionIds)
-            ->where('status', 'pending')
+            ->whereIn('status', ['pending', 'returned'])
             ->get();
 
         foreach ($submissions as $submission) {
@@ -625,5 +629,60 @@ class SubmissionService
         }
 
         return $completedCount;
+    }
+
+    /**
+     * Permanently delete a submission and its dependent records (Superadmin only).
+     */
+    public function deleteSubmission(Submission $submission, User $actor): bool
+    {
+        $deleted = false;
+
+        DB::transaction(function () use ($submission, $actor, &$deleted) {
+            $locked = Submission::whereKey($submission->id)->lockForUpdate()->first();
+            if (! $locked) {
+                return;
+            }
+
+            $submissionId = $locked->id;
+            $subject = $locked->subject ?: 'No Subject';
+
+            // Clean up polymorphic activity logs attached to this submission
+            $locked->logs()->delete();
+
+            // Values and approvals are removed by cascadeOnDelete foreign keys
+            $locked->delete();
+
+            ActivityLog::create([
+                'user_id' => $actor->id,
+                'action' => 'deleted_submission',
+                'description' => "Submission #{$submissionId} ({$subject}) dihapus permanen oleh Superadmin {$actor->name}.",
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            $deleted = true;
+        });
+
+        return $deleted;
+    }
+
+    /**
+     * Permanently delete multiple submissions in bulk (Superadmin only).
+     *
+     * @param  array<int, int|string>  $submissionIds
+     */
+    public function bulkDeleteSubmissions(array $submissionIds, User $actor): int
+    {
+        $deletedCount = 0;
+        $submissions = Submission::whereIn('id', $submissionIds)->get();
+
+        foreach ($submissions as $submission) {
+            if ($this->deleteSubmission($submission, $actor)) {
+                $deletedCount++;
+            }
+        }
+
+        return $deletedCount;
     }
 }

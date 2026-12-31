@@ -1,11 +1,11 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { PageProps, PaginatedData } from '@/types';
 import { Form, Submission } from '@/types/forms';
 import { Badge } from '@/Components/ui/badge';
 import Pagination from '@/Components/Pagination';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Components/ui/card';
-import { CheckCircle2, Clock, XCircle, ArrowLeft, Eye, Mail, Search, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Clock, XCircle, ArrowLeft, Eye, Mail, Search, ShieldCheck, Trash2, Undo } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
@@ -20,6 +20,16 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/Components/ui/dialog';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/Components/ui/alert-dialog';
 import { EmptyState } from '@/Components/ui/empty-state';
 import React from 'react';
 import ApprovalChainItem from '@/Components/ApprovalChainItem';
@@ -35,6 +45,8 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
     const [search, setSearch] = React.useState(filters.search || '');
     const [selectedIds, setSelectedIds] = React.useState<number[]>([]);
     const [dialogTargetIds, setDialogTargetIds] = React.useState<number[] | null>(null);
+    const [deleteTargetIds, setDeleteTargetIds] = React.useState<number[] | null>(null);
+    const [deleting, setDeleting] = React.useState(false);
 
     const forceForm = useForm({
         submission_ids: [] as number[],
@@ -42,17 +54,29 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
         skip_processor: false,
     });
 
-    const pendingVisibleIds = React.useMemo(
-        () => submissions.data.filter((s) => s.status === 'pending').map((s) => s.id),
+    const visibleIds = React.useMemo(
+        () => submissions.data.map((s) => s.id),
         [submissions.data]
     );
 
-    const allPendingSelected =
-        pendingVisibleIds.length > 0 && pendingVisibleIds.every((id) => selectedIds.includes(id));
+    React.useEffect(() => {
+        setSelectedIds([]);
+    }, [submissions.data]);
 
-    const toggleSelectAllPending = (checked: boolean) => {
+    const completableSelectedIds = React.useMemo(
+        () =>
+            submissions.data
+                .filter((s) => selectedIds.includes(s.id) && (s.status === 'pending' || s.status === 'returned'))
+                .map((s) => s.id),
+        [submissions.data, selectedIds]
+    );
+
+    const allVisibleSelected =
+        visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+
+    const toggleSelectAll = (checked: boolean) => {
         if (checked) {
-            setSelectedIds(pendingVisibleIds);
+            setSelectedIds(visibleIds);
         } else {
             setSelectedIds([]);
         }
@@ -60,6 +84,41 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
 
     const toggleSelectOne = (id: number, checked: boolean) => {
         setSelectedIds((prev) => (checked ? [...prev, id] : prev.filter((item) => item !== id)));
+    };
+
+    const confirmDelete = () => {
+        if (!deleteTargetIds || deleteTargetIds.length === 0) return;
+        setDeleting(true);
+
+        if (deleteTargetIds.length === 1) {
+            const targetId = deleteTargetIds[0];
+            router.delete(route('admin.submissions.destroy', targetId), {
+                preserveScroll: true,
+                onSuccess: () => {
+                    toast.success(`Pengajuan #${targetId} berhasil dihapus.`);
+                    setSelectedIds((prev) => prev.filter((id) => id !== targetId));
+                    setDeleteTargetIds(null);
+                },
+                onError: () => toast.error('Gagal menghapus pengajuan.'),
+                onFinish: () => setDeleting(false),
+            });
+            return;
+        }
+
+        router.post(
+            route('admin.submissions.bulk-delete'),
+            { submission_ids: deleteTargetIds },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    toast.success(`${deleteTargetIds.length} pengajuan berhasil dihapus.`);
+                    setSelectedIds((prev) => prev.filter((id) => !deleteTargetIds.includes(id)));
+                    setDeleteTargetIds(null);
+                },
+                onError: () => toast.error('Gagal menghapus pengajuan terpilih.'),
+                onFinish: () => setDeleting(false),
+            }
+        );
     };
 
     const openForceCompleteDialog = (ids: number[]) => {
@@ -153,15 +212,28 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                             />
                         </div>
                         {isSuperAdmin && selectedIds.length > 0 && (
-                            <Button
-                                type="button"
-                                size="sm"
-                                onClick={() => openForceCompleteDialog(selectedIds)}
-                                className="bg-primary hover:bg-primary/90 text-white shrink-0"
-                            >
-                                <ShieldCheck className="mr-1.5 h-4 w-4" />
-                                Tandai Selesai ({selectedIds.length})
-                            </Button>
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                {completableSelectedIds.length > 0 && (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        onClick={() => openForceCompleteDialog(completableSelectedIds)}
+                                        className="bg-primary hover:bg-primary/90 text-white"
+                                    >
+                                        <ShieldCheck className="mr-1.5 h-4 w-4" />
+                                        Tandai Selesai ({completableSelectedIds.length})
+                                    </Button>
+                                )}
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="destructive"
+                                    onClick={() => setDeleteTargetIds(selectedIds)}
+                                >
+                                    <Trash2 className="mr-1.5 h-4 w-4" />
+                                    Hapus ({selectedIds.length})
+                                </Button>
+                            </div>
                         )}
                     </div>
                     <CardContent className="p-0">
@@ -169,10 +241,19 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                         <div className="sm:hidden divide-y divide-slate-100">
                             {submissions.data.map(sub => (
                                 <div key={sub.id} className="p-3.5 space-y-2.5">
-                                    <Link
-                                        href={route('submissions.show', [sub.id, { source: 'admin-submissions', form_id: form.id }])}
-                                        className="block hover:bg-slate-50 active:bg-slate-100 transition-colors rounded"
-                                    >
+                                    <div className="flex items-start gap-2.5">
+                                        {isSuperAdmin && (
+                                            <Checkbox
+                                                checked={selectedIds.includes(sub.id)}
+                                                onCheckedChange={(checked) => toggleSelectOne(sub.id, checked === true)}
+                                                aria-label={`Select submission ${sub.id}`}
+                                                className="mt-1"
+                                            />
+                                        )}
+                                        <Link
+                                            href={route('submissions.show', [sub.id, { source: 'admin-submissions', form_id: form.id }])}
+                                            className="block flex-1 min-w-0 hover:bg-slate-50 active:bg-slate-100 transition-colors rounded"
+                                        >
                                         <div className="flex justify-between items-start gap-3">
                                             <div className="flex-1 min-w-0 relative">
                                                 {/* Subject */}
@@ -206,24 +287,39 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                                                     "capitalize shadow-none font-normal h-6 px-2 shrink-0",
                                                     sub.status === 'approved' && "bg-success/15 text-success-text hover:bg-success/15 hover:text-success-text",
                                                     sub.status === 'rejected' && "bg-destructive/15 text-destructive-text hover:bg-destructive/15 hover:text-destructive-text",
-                                                    sub.status === 'pending' && "bg-warning/15 text-warning-text hover:bg-warning/15 hover:text-warning-text"
+                                                    sub.status === 'pending' && "bg-warning/15 text-warning-text hover:bg-warning/15 hover:text-warning-text",
+                                                    sub.status === 'returned' && "bg-amber-100 text-amber-800 hover:bg-amber-100"
                                                 )}>
                                                     {sub.status}
                                                 </Badge>
                                             </div>
                                         </div>
-                                    </Link>
-                                    {isSuperAdmin && sub.status === 'pending' && (
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() => openForceCompleteDialog([sub.id])}
-                                            className="w-full border-primary/30 text-primary hover:bg-primary/5"
-                                        >
-                                            <ShieldCheck className="mr-1.5 h-3.5 w-3.5" />
-                                            Tandai Approval Selesai
-                                        </Button>
+                                        </Link>
+                                    </div>
+                                    {isSuperAdmin && (
+                                        <div className="flex gap-2">
+                                            {(sub.status === 'pending' || sub.status === 'returned') && (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    onClick={() => openForceCompleteDialog([sub.id])}
+                                                    className="flex-1 border-primary/30 text-primary hover:bg-primary/5"
+                                                >
+                                                    <ShieldCheck className="mr-1.5 h-3.5 w-3.5" />
+                                                    Tandai Selesai
+                                                </Button>
+                                            )}
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => setDeleteTargetIds([sub.id])}
+                                                className="border-red-200 text-red-600 hover:bg-red-50"
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5" />
+                                            </Button>
+                                        </div>
                                     )}
                                 </div>
                             ))}
@@ -245,10 +341,10 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                                         {isSuperAdmin && (
                                             <th className="pl-6 pr-2 py-4 w-10">
                                                 <Checkbox
-                                                    checked={allPendingSelected}
-                                                    onCheckedChange={(checked) => toggleSelectAllPending(checked === true)}
-                                                    disabled={pendingVisibleIds.length === 0}
-                                                    aria-label="Select all pending submissions"
+                                                    checked={allVisibleSelected}
+                                                    onCheckedChange={(checked) => toggleSelectAll(checked === true)}
+                                                    disabled={visibleIds.length === 0}
+                                                    aria-label="Select all visible submissions"
                                                 />
                                             </th>
                                         )}
@@ -265,13 +361,11 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                                         <tr key={sub.id} className="hover:bg-muted/50 transition-colors">
                                             {isSuperAdmin && (
                                                 <td className="pl-6 pr-2 py-4">
-                                                    {sub.status === 'pending' ? (
-                                                        <Checkbox
-                                                            checked={selectedIds.includes(sub.id)}
-                                                            onCheckedChange={(checked) => toggleSelectOne(sub.id, checked === true)}
-                                                            aria-label={`Select submission ${sub.id}`}
-                                                        />
-                                                    ) : null}
+                                                    <Checkbox
+                                                        checked={selectedIds.includes(sub.id)}
+                                                        onCheckedChange={(checked) => toggleSelectOne(sub.id, checked === true)}
+                                                        aria-label={`Select submission ${sub.id}`}
+                                                    />
                                                 </td>
                                             )}
                                             <td className="px-6 py-4">
@@ -298,11 +392,13 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                                                     "capitalize shadow-none font-normal",
                                                     sub.status === 'approved' && "bg-success/15 text-success-text hover:bg-success/15 hover:text-success-text",
                                                     sub.status === 'rejected' && "bg-destructive/15 text-destructive-text hover:bg-destructive/15 hover:text-destructive-text",
-                                                    sub.status === 'pending' && "bg-warning/15 text-warning-text hover:bg-warning/15 hover:text-warning-text"
+                                                    sub.status === 'pending' && "bg-warning/15 text-warning-text hover:bg-warning/15 hover:text-warning-text",
+                                                    sub.status === 'returned' && "bg-amber-100 text-amber-800 hover:bg-amber-100"
                                                 )}>
                                                     {sub.status === 'approved' && <CheckCircle2 className="mr-1 h-3 w-3" />}
                                                     {sub.status === 'rejected' && <XCircle className="mr-1 h-3 w-3" />}
                                                     {sub.status === 'pending' && <Clock className="mr-1 h-3 w-3" />}
+                                                    {sub.status === 'returned' && <Undo className="mr-1 h-3 w-3" />}
                                                     {sub.status}
                                                 </Badge>
                                             </td>
@@ -316,7 +412,7 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                                             <td className="px-6 py-4 text-right">
                                                 <div className="inline-flex items-center justify-end gap-1">
                                                     <FileLinksMenu files={sub.file_links} variant="button" />
-                                                    {isSuperAdmin && sub.status === 'pending' && (
+                                                    {isSuperAdmin && (sub.status === 'pending' || sub.status === 'returned') && (
                                                         <Button
                                                             type="button"
                                                             variant="outline"
@@ -334,6 +430,18 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                                                             <Eye className="mr-2 h-4 w-4" /> View Details
                                                         </Link>
                                                     </Button>
+                                                    {isSuperAdmin && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => setDeleteTargetIds([sub.id])}
+                                                            className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                                                            title="Hapus pengajuan permanen"
+                                                        >
+                                                            <Trash2 className="h-4 w-4" />
+                                                        </Button>
+                                                    )}
                                                 </div>
                                             </td>
                                         </tr>
@@ -368,7 +476,7 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                         <DialogTitle>Tandai Approval Selesai (Superadmin)</DialogTitle>
                         <DialogDescription>
                             {dialogTargetIds && dialogTargetIds.length > 1
-                                ? `${dialogTargetIds.length} pengajuan berstatus pending akan ditandai selesai (Approved) beserta seluruh sisa tahap approval-nya.`
+                                ? `${dialogTargetIds.length} pengajuan (pending/returned) akan ditandai selesai (Approved) beserta seluruh sisa tahap approval-nya.`
                                 : `Seluruh sisa tahap approval pada pengajuan #${dialogTargetIds?.[0]} akan ditandai selesai (Approved) dan dicatat di Audit Trail.`}
                         </DialogDescription>
                     </DialogHeader>
@@ -424,6 +532,32 @@ export default function Submissions({ auth, form, submissions, filters }: PagePr
                     </form>
                 </DialogContent>
             </Dialog>
+
+            <AlertDialog open={!!deleteTargetIds} onOpenChange={(open) => !open && !deleting && setDeleteTargetIds(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Hapus Pengajuan Permanen?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {deleteTargetIds && deleteTargetIds.length > 1
+                                ? `${deleteTargetIds.length} pengajuan terpilih beserta data form dan riwayat approval-nya akan dihapus permanen dari database. File di Google Drive tidak dihapus.`
+                                : `Pengajuan #${deleteTargetIds?.[0]} beserta data form dan riwayat approval-nya akan dihapus permanen dari database. File di Google Drive tidak dihapus.`}
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={deleting}>Batal</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={(e) => {
+                                e.preventDefault();
+                                confirmDelete();
+                            }}
+                            disabled={deleting}
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                        >
+                            {deleting ? 'Menghapus...' : 'Ya, Hapus Permanen'}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </AuthenticatedLayout>
     );
 }

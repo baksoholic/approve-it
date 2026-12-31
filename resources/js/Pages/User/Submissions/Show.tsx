@@ -1,11 +1,11 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { PageProps } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/Components/ui/card';
 import { Badge } from '@/Components/ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/Components/ui/avatar';
 import { SubmissionStatusBadge } from '@/Components/SubmissionStatusBadge';
-import { CheckCircle2, XCircle, Clock, Activity, ArrowLeft, Check, X, AlertCircle, Archive, Undo, RotateCcw, ClipboardCheck, Send, Flag, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, XCircle, Clock, Activity, ArrowLeft, Check, X, AlertCircle, Archive, Undo, RotateCcw, ClipboardCheck, Send, Flag, ShieldCheck, Trash2 } from 'lucide-react';
 import { format, isValid } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { SubmissionDetail, Approval } from '@/types/forms';
@@ -13,6 +13,16 @@ import { QuestionRenderer } from '../Forms/Partials/QuestionRenderer';
 import { useState } from 'react';
 import { Button } from '@/Components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/Components/ui/alert-dialog';
 import { Label } from '@/Components/ui/label';
 import { Textarea } from '@/Components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/Components/ui/alert';
@@ -27,13 +37,17 @@ export default function Show({
     canEdit,
     canProcess,
     canForceComplete,
+    canDelete,
 }: PageProps<{
     submission: SubmissionDetail;
     canApprove?: boolean;
     canEdit?: boolean;
     canProcess?: boolean;
     canForceComplete?: boolean;
+    canDelete?: boolean;
 }>) {
+    const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+    const [deletingSubmission, setDeletingSubmission] = useState(false);
     const [actionType, setActionType] = useState<'approved' | 'rejected' | 'returned' | null>(null);
     const { data, setData, patch, processing, reset } = useForm({
         status: 'approved',
@@ -503,8 +517,8 @@ export default function Show({
                             </Card>
                         )}
 
-                        {/* 0.5 Superadmin Override: Complete Stuck Pending Approvals */}
-                        {canForceComplete && (
+                        {/* 0.5 Superadmin Override: Complete Stuck Pending/Returned Approvals or Delete */}
+                        {(canForceComplete || canDelete) && (
                             <Card className="border-primary/30 bg-primary/5 shadow-sm">
                                 <CardHeader className="p-4 sm:p-6 pb-2 sm:pb-3">
                                     <div className="flex items-center gap-2">
@@ -512,19 +526,35 @@ export default function Show({
                                         <CardTitle className="text-base sm:text-lg text-primary">Superadmin Override</CardTitle>
                                     </div>
                                 </CardHeader>
-                                <CardContent className="p-4 sm:p-6 pt-0 sm:pt-0 space-y-3">
-                                    <p className="text-xs sm:text-sm text-slate-600">
-                                        Jika approver sudah diganti atau tidak aktif sehingga tahap persetujuan tertahan, Anda dapat menandai approval ini sebagai <strong>selesai (Approved)</strong>.
-                                    </p>
-                                    <Button
-                                        type="button"
-                                        onClick={openForceCompleteDialog}
-                                        size="sm"
-                                        className="w-full bg-primary hover:bg-primary/90 text-white"
-                                    >
-                                        <CheckCircle2 className="mr-2 h-4 w-4" />
-                                        Tandai Approval Selesai
-                                    </Button>
+                                <CardContent className="p-4 sm:p-6 pt-0 sm:pt-0 space-y-2.5">
+                                    {canForceComplete && (
+                                        <>
+                                            <p className="text-xs sm:text-sm text-slate-600">
+                                                Jika approver sudah diganti atau pengajuan berstatus <strong>pending/returned</strong> macet, Anda dapat menandainya sebagai <strong>selesai (Approved)</strong>.
+                                            </p>
+                                            <Button
+                                                type="button"
+                                                onClick={openForceCompleteDialog}
+                                                size="sm"
+                                                className="w-full bg-primary hover:bg-primary/90 text-white"
+                                            >
+                                                <CheckCircle2 className="mr-2 h-4 w-4" />
+                                                Tandai Approval Selesai
+                                            </Button>
+                                        </>
+                                    )}
+                                    {canDelete && (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => setShowDeleteDialog(true)}
+                                            className="w-full border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800"
+                                        >
+                                            <Trash2 className="mr-2 h-4 w-4" />
+                                            Hapus Pengajuan Permanen
+                                        </Button>
+                                    )}
                                 </CardContent>
                             </Card>
                         )}
@@ -1064,6 +1094,37 @@ export default function Show({
                     </form>
                 </DialogContent>
             </Dialog>
+
+            {/* Superadmin Delete Submission Dialog */}
+            <AlertDialog open={showDeleteDialog} onOpenChange={(open) => !open && !deletingSubmission && setShowDeleteDialog(false)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Hapus Pengajuan #{submission.id} Permanen?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Seluruh data pengajuan, nilai field, dan riwayat approval untuk pengajuan ini akan dihapus permanen dari database. File di Google Drive tetap aman dan tidak dihapus.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={deletingSubmission}>Batal</AlertDialogCancel>
+                        <AlertDialogAction
+                            disabled={deletingSubmission}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                setDeletingSubmission(true);
+                                router.delete(route('admin.submissions.destroy', submission.id), {
+                                    onError: () => {
+                                        toast.error('Gagal menghapus pengajuan.');
+                                        setDeletingSubmission(false);
+                                    },
+                                });
+                            }}
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                        >
+                            {deletingSubmission ? 'Menghapus...' : 'Ya, Hapus Permanen'}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </AuthenticatedLayout >
     );
 }
